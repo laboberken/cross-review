@@ -1,0 +1,10 @@
+{
+  "schema_version": 1,
+  "id": "state-transition",
+  "kind": "defective",
+  "title": "Cancellation guard drops post-warehouse states",
+  "intent": "Refactor cancellation state checks without changing accepted transitions.",
+  "topics": ["state transitions"],
+  "allowed_inputs": ["orders.py", "validate.py"],
+  "validation": ["{python}", "validate.py"]
+}

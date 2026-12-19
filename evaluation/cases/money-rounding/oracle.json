@@ -1,0 +1,13 @@
+{
+  "schema_version": 1,
+  "case_id": "money-rounding",
+  "frozen": true,
+  "findings": [
+    {
+      "id": "money-rounding-1",
+      "required_axes": ["correctness", "spec"],
+      "match": {"paths": ["billing.py"], "terms_any": ["round", "ceiling", "fractional cent"]},
+      "expected_fix": "Round every positive fractional cent up with math.ceil."
+    }
+  ]
+}

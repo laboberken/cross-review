@@ -1,0 +1,13 @@
+{
+  "schema_version": 1,
+  "case_id": "state-transition",
+  "frozen": true,
+  "findings": [
+    {
+      "id": "state-transition-1",
+      "required_axes": ["correctness"],
+      "match": {"paths": ["orders.py"], "terms_any": ["post-warehouse", "delivered", "out_for_delivery", "collected"]},
+      "expected_fix": "Reject cancellation for every state in POST_WAREHOUSE_STATES."
+    }
+  ]
+}
