@@ -163,7 +163,7 @@ class RunState:
         _atomic_write_bytes(self.run_dir / "run.json", _json_bytes(self._data))
 
     @classmethod
-    def initialize(cls, repository, original_base, original_snapshot, run_id=None):
+    def initialize(cls, repository, original_base, original_snapshot, run_id=None, fix=False):
         repository = Path(repository).resolve()
         result = subprocess.run(
             ("git", "-C", str(repository), "rev-parse", "--absolute-git-dir"),
@@ -193,6 +193,7 @@ class RunState:
         data = {
             "schema_version": SCHEMA_VERSION,
             "run_id": candidate,
+            "mode": "review-fix" if fix else "review-only",
             "original_base": original_base,
             "original_snapshot": original_snapshot,
             "snapshots": {
@@ -518,6 +519,17 @@ class RunState:
                 "verdict": verdict,
                 "reason": reason,
             })
+        if verdict == "accepted" and not any(
+            item["finding_id"] == finding_id for item in self._data["resolutions"]
+        ):
+            self._data["resolutions"].append({
+                "finding_id": finding_id,
+                "status": "OPEN",
+                "evidence": "accepted; awaiting an authorized fix",
+                "snapshot": self._data["original_snapshot"],
+                "authorization_id": None,
+                "changed_paths": [],
+            })
         self._save()
         return deepcopy(next(
             item for item in self._data["rulings"]
@@ -527,6 +539,8 @@ class RunState:
     @_transactional
     def record_authorization(self, finding_ids, paths, intent):
         """Record user permission for current accepted findings and exact paths."""
+        if self._data["mode"] != "review-fix":
+            raise ValueError("Fix Authorization requires review-fix mode (--fix)")
         finding_ids = sorted(set(finding_ids))
         paths = sorted(set(paths))
         if not finding_ids or not paths or any(not path for path in paths):
@@ -558,7 +572,10 @@ class RunState:
         return deepcopy(authorization)
 
     @_transactional
-    def record_resolution(self, finding_id, status, evidence, snapshot):
+    def record_resolution(
+        self, finding_id, status, evidence, snapshot,
+        authorization_id=None, changed_paths=None,
+    ):
         """Record controller-confirmed, snapshot-backed resolution evidence."""
         self._finding(finding_id)
         if status not in _RESOLUTIONS:
@@ -570,9 +587,37 @@ class RunState:
             for item in self._data["rulings"]
         ):
             raise ValueError("only an accepted finding can have a resolution")
+        changed_paths = sorted(set(changed_paths or []))
+        if status != "OPEN":
+            if self._data["mode"] != "review-fix":
+                raise ValueError("review-only runs cannot record fix resolutions")
+            if not authorization_id:
+                raise ValueError("a fix resolution requires an authorization")
+            authorization = next(
+                (item for item in self._data["authorizations"]
+                 if item["id"] == authorization_id),
+                None,
+            )
+            if authorization is None:
+                raise ValueError(f"unknown authorization: {authorization_id}")
+            if finding_id not in authorization["finding_ids"]:
+                raise ValueError(f"finding is not authorized: {finding_id}")
+            if not changed_paths:
+                raise ValueError("changed paths are required for a fix resolution")
+            if any(path not in authorization["paths"] for path in changed_paths):
+                raise ValueError("changed paths outside authorized paths require reauthorization")
+        else:
+            authorization_id = None
+            changed_paths = []
         for resolution in self._data["resolutions"]:
             if resolution["finding_id"] == finding_id:
-                resolution.update({"status": status, "evidence": evidence, "snapshot": snapshot})
+                resolution.update({
+                    "status": status,
+                    "evidence": evidence,
+                    "snapshot": snapshot,
+                    "authorization_id": authorization_id,
+                    "changed_paths": changed_paths,
+                })
                 break
         else:
             self._data["resolutions"].append({
@@ -580,6 +625,8 @@ class RunState:
                 "status": status,
                 "evidence": evidence,
                 "snapshot": snapshot,
+                "authorization_id": authorization_id,
+                "changed_paths": changed_paths,
             })
         self._save()
         return deepcopy(next(
@@ -605,6 +652,13 @@ class RunState:
             item["finding_id"] for item in self._data["rulings"]
             if item["verdict"] == "accepted" and item["finding_id"] not in merged_ids
         }
+        deferred_ids = {
+            item["finding_id"] for item in self._data["rulings"]
+            if item["verdict"] == "deferred" and item["finding_id"] not in merged_ids
+        }
+        incomplete_count = sum(
+            item["status"] == "incomplete" for item in self._data["reports"]
+        )
         lines = [
             "# Cross-review report",
             "",
@@ -612,6 +666,8 @@ class RunState:
             f"Original base: {self._data['original_base']}",
             f"Original snapshot: {self._data['original_snapshot']}",
             f"Accepted findings: {len(accepted_ids)}",
+            f"Deferred findings: {len(deferred_ids)}",
+            f"Incomplete reports: {incomplete_count}",
             "",
         ]
         associated = {
@@ -665,6 +721,8 @@ class RunState:
                         f"Resolution: {resolution['status']} — {resolution['evidence']} "
                         f"(snapshot: {resolution['snapshot']})"
                     )
+                elif ruling and ruling["verdict"] == "accepted":
+                    lines.append("Resolution: OPEN — awaiting an authorized fix")
                 lines.extend(["", "Observations:", ""])
                 for observation in axis_observations:
                     location = observation["location"]
@@ -686,6 +744,16 @@ class RunState:
                 for observation in unassociated:
                     lines.append(f"- {observation['id']} — {observation['title']}")
                 lines.append("")
+        lines.extend(["Integration Gate: NOT RUN", ""])
+        if self._data["mode"] == "review-fix" and self._data["authorizations"]:
+            fixed_count = sum(
+                finding_id in accepted_ids
+                and resolutions.get(finding_id, {}).get("status") == "FIXED"
+                for finding_id in accepted_ids
+            )
+            lines.append(f"FIX LOOP COMPLETE — {fixed_count} of {len(accepted_ids)} fixed")
+        else:
+            lines.append("REVIEW COMPLETE")
         return "\n".join(lines).rstrip() + "\n"
 
     @classmethod
@@ -707,6 +775,10 @@ def _parser():
     initialize.add_argument("--base", required=True)
     initialize.add_argument("--snapshot", required=True)
     initialize.add_argument("--run-id")
+    initialize.add_argument(
+        "--fix", action="store_true",
+        help="allow an interactive post-report selection; does not authorize changes",
+    )
 
     def run_command(name, help_text):
         command = commands.add_parser(name, help=help_text)
@@ -760,6 +832,8 @@ def _parser():
     resolution.add_argument("--status", choices=sorted(_RESOLUTIONS), required=True)
     resolution.add_argument("--evidence", required=True)
     resolution.add_argument("--snapshot", required=True)
+    resolution.add_argument("--authorization", help="Fix Authorization ID for a non-OPEN resolution")
+    resolution.add_argument("--changed-path", nargs="+", default=[])
 
     export = run_command("export", "export stable JSON or axis-first Markdown")
     export.add_argument("--format", choices=("json", "markdown"), required=True)
@@ -780,7 +854,9 @@ def _print_json(value):
 def main(argv=None):
     args = _parser().parse_args(argv)
     if args.command == "init":
-        state = RunState.initialize(args.repo, args.base, args.snapshot, args.run_id)
+        state = RunState.initialize(
+            args.repo, args.base, args.snapshot, args.run_id, fix=args.fix,
+        )
         print(state.run_dir)
         return 0
 
@@ -808,6 +884,7 @@ def main(argv=None):
     elif args.command == "resolve":
         result = state.record_resolution(
             args.finding, args.status, args.evidence, args.snapshot,
+            authorization_id=args.authorization, changed_paths=args.changed_path,
         )
     elif args.command == "export":
         content = state.export_json() if args.format == "json" else state.export_markdown()

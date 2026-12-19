@@ -13,6 +13,9 @@ Arguments: $ARGUMENTS
   `git diff HEAD` (staged + unstaged uncommitted changes).
 - `--quick` runs one `Skeptic@Correctness` reviewer on the cheapest available
   transport.
+- The default mode is `review-only`; do not change the reviewed code.
+- `--fix` selects `review-fix` mode and its post-report selection step. It is
+  not authorization to make a change.
 - Everything else — intent, baseline, transport, pairing, dispatch, ruling,
-  re-review, cap — is the skill's protocol, and `SKILL.md` owns it. Do not
-  restate it here.
+  selection, authorization, re-review, cap — is the skill's protocol, and
+  `SKILL.md` owns it. Do not restate it here.
