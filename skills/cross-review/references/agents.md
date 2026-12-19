@@ -56,6 +56,25 @@ At **L2** the contract is looser: a print-mode run needs no status, no shell,
 and no stdout discipline beyond writing its findings file. It cannot report
 back, so the controller reads the findings file after the process exits.
 
+## Record requested and actual model identity
+
+For every controller and reviewer, record transport, CLI/version, exact argv,
+session ID when available, requested provider/model/variant, launch evidence,
+and raw runtime evidence references. Use
+`references/model-identity.md` and `scripts/model_identity.py` to produce the
+panel declaration and `REVIEWER FAMILIES: N` count.
+
+An explicit model flag is only **requested** identity. Neither the CLI names in
+this registry nor their defaults, catalogs, OSC status, titles, or name
+prefixes prove **actual** identity or family. Actual identity requires runtime
+evidence tied to this run. The currently supported captured formats are
+OpenCode run/session JSON and Codex exec/session JSONL; unsupported L3 and
+other L2 paths stay UNVERIFIED. Unknown identity does not block the review.
+
+If requested and actual identities conflict, preserve the conflict and use the
+actual identity. If runtime evidence conflicts with itself or the session,
+leave actual identity unknown rather than guessing.
+
 ## Registered agents
 
 ### claude (Claude Code)

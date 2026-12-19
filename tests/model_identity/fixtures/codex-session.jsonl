@@ -1,0 +1,2 @@
+{"timestamp":"2026-12-19T05:31:07.311Z","type":"session_meta","payload":{"id":"codex_probe","session_id":"codex_probe","timestamp":"2026-12-19T05:31:06.886Z","originator":"codex_exec","cli_version":"0.169.0","source":"exec","model_provider":"custom"}}
+{"timestamp":"2026-12-19T05:31:08.481Z","type":"turn_context","payload":{"turn_id":"codex_turn_probe","root_turn_id":"codex_turn_probe","model":"deepseek-v4.1-flash","effort":"high","sandbox_policy":{"type":"read-only"}}}

@@ -1,0 +1,3 @@
+{"type":"step_start","timestamp":1797658271951,"sessionID":"ses_opencode_probe","part":{"id":"prt_step_probe","sessionID":"ses_opencode_probe","messageID":"msg_assistant_probe","type":"step-start"}}
+{"type":"text","timestamp":1797658273126,"sessionID":"ses_opencode_probe","part":{"id":"prt_text_probe","sessionID":"ses_opencode_probe","messageID":"msg_assistant_probe","type":"text","text":"OK"}}
+{"type":"step_finish","timestamp":1797658273128,"sessionID":"ses_opencode_probe","part":{"id":"prt_finish_probe","sessionID":"ses_opencode_probe","messageID":"msg_assistant_probe","type":"step-finish","reason":"stop"}}
