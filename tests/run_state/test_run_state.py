@@ -119,7 +119,7 @@ class RunStateTests(unittest.TestCase):
 
     def test_cross_axis_observations_share_one_finding_without_sharing_rulings(self):
         state = run_state.RunState.initialize(
-            self.repo, "base-tree", "snapshot-tree", run_id="axis-run",
+            self.repo, "base-tree", "snapshot-tree", run_id="axis-run", fix=True,
         )
         observation_ids = []
         for reviewer, axis, lens in (
@@ -140,8 +140,12 @@ class RunStateTests(unittest.TestCase):
         state.record_ruling(finding["id"], "correctness", "accepted", "reproduced")
         state.record_ruling(finding["id"], "spec", "accepted", "spec line 8 requires ceil")
         state.record_ruling(finding["id"], "standards", "rejected", "not a standards defect")
+        authorization = state.record_authorization(
+            [finding["id"]], ["orders.py"], "correct the rounding defect",
+        )
         state.record_resolution(
             finding["id"], "FIXED", "snapshot contains ceil and regression test", "fixed-tree",
+            authorization_id=authorization["id"], changed_paths=["orders.py"],
         )
 
         exported = json.loads(state.export_json())
@@ -363,7 +367,7 @@ class RunStateTests(unittest.TestCase):
 
     def test_authorization_is_scoped_to_current_accepted_findings(self):
         state = run_state.RunState.initialize(
-            self.repo, "base-tree", "snapshot-tree", run_id="authorization-run",
+            self.repo, "base-tree", "snapshot-tree", run_id="authorization-run", fix=True,
         )
         report = state.import_report(
             "reviewer-a", 1,
@@ -418,7 +422,7 @@ class RunStateTests(unittest.TestCase):
 
         initialized = cli(
             "init", "--repo", self.repo, "--base", "base-tree",
-            "--snapshot", "snapshot-tree", "--run-id", "cli-run",
+            "--snapshot", "snapshot-tree", "--run-id", "cli-run", "--fix",
         )
         run_dir = Path(initialized.stdout.strip())
         raw = (
@@ -447,9 +451,15 @@ class RunStateTests(unittest.TestCase):
             "rule", "--run-dir", run_dir, "--finding", finding["id"],
             "--axis", "correctness", "--verdict", "accepted", "--reason", "reproduced",
         )
+        authorization = json.loads(cli(
+            "authorize", "--run-dir", run_dir, "--finding", finding["id"],
+            "--path", "orders.py", "--intent", "correct the discount defect",
+        ).stdout)
         cli(
             "resolve", "--run-dir", run_dir, "--finding", finding["id"],
-            "--status", "OPEN", "--evidence", "awaiting fix", "--snapshot", "snapshot-tree",
+            "--status", "FIXED", "--evidence", "regression test passes",
+            "--snapshot", "fixed-tree", "--authorization", authorization["id"],
+            "--changed-path", "orders.py",
         )
         cli(
             "incomplete", "--run-dir", run_dir, "--reviewer", "reviewer-b",
@@ -468,8 +478,9 @@ class RunStateTests(unittest.TestCase):
         )
         markdown = report_path.read_text(encoding="utf-8")
         self.assertIn(finding["id"], markdown)
-        self.assertIn("Resolution: OPEN", markdown)
+        self.assertIn("Resolution: FIXED", markdown)
         self.assertIn("Coverage: INCOMPLETE", markdown)
+        self.assertTrue(markdown.endswith("FIX LOOP COMPLETE — 1 of 1 fixed\n"))
 
 
 if __name__ == "__main__":
