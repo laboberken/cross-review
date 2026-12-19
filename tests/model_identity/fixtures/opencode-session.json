@@ -1,0 +1,34 @@
+{
+  "info": {
+    "id": "ses_opencode_probe",
+    "model": {
+      "id": "kimi-k3.1-pro",
+      "providerID": "opencode-go",
+      "variant": "default"
+    },
+    "outcome": "succeeded"
+  },
+  "messages": [
+    {
+      "id": "msg_user_probe",
+      "type": "user",
+      "text": "Reply with exactly OK. Do not use tools."
+    },
+    {
+      "id": "msg_assistant_probe",
+      "type": "assistant",
+      "model": {
+        "id": "kimi-k3.1-pro",
+        "providerID": "opencode-go",
+        "variant": "default"
+      },
+      "content": [
+        {
+          "type": "text",
+          "text": "OK"
+        }
+      ],
+      "finish": "stop"
+    }
+  ]
+}

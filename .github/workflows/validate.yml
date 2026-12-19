@@ -40,7 +40,7 @@ jobs:
       - name: Check cross-review references
         run: |
           set -e
-          for f in lenses axes spec-sources agents task-packet troubleshooting; do
+          for f in lenses axes spec-sources agents model-identity task-packet troubleshooting; do
             test -f "skills/cross-review/references/$f.md"
           done
 
@@ -172,6 +172,9 @@ jobs:
           if sh "$tmp/skill/scripts/add-agent.sh" sampleagent 2>/dev/null; then
             echo "add-agent.sh overwrote an existing template" >&2; exit 1
           fi
+
+      - name: Model identity — captured formats and acceptance scenario 4
+        run: python -m unittest discover -s tests/model_identity -p tests.py -v
 
       # `fixed` mode runs every case against the corrected module. Plain mode
       # is RED on A and B by design — the planted defects prove the tests

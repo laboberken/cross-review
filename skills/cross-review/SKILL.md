@@ -13,9 +13,10 @@ metadata:
 You are the **controller**. Reviewers review. You state the intent, choose the
 axes and lenses, dispatch them, rule on what they report, fix, and re-review.
 
-At **L3** and **L2** a reviewer runs on a model family different from yours
-that is the point of the skill. Only **L1** falls back to your own harness,
-and when it does, the report says so.
+At **L3** and **L2** the goal is a reviewer on a model family different from
+yours. Only **L1** falls back to your own harness. This selection goal is not
+identity evidence: the final declaration uses actual runtime evidence as
+specified in `references/model-identity.md`.
 
 ## Why cross-model, and not just cross-process
 
@@ -40,14 +41,16 @@ reviewer process starts changes. Report the rung you picked.
 |---|---|---|
 | **L3** | `$HC_TERMINAL_ID` set and `hc templates` lists `reviewer` | Interactive panes. Visible, steerable, askable afterwards. |
 | **L2** | No `HC_TERMINAL_ID`, but a cross-model CLI is installed | Print mode: `codex exec`, `opencode run`, `claude -p`. No panes, no status, no dialogs — and the cheap rung. |
-| **L1** | Neither of the above | A same-harness subagent. Announced as same-family in the report. |
+| **L1** | Neither of the above | A same-harness subagent. Actual identity still requires runtime evidence. |
 
 `$HERDR_ENV` = 1 with `$HERDR_PANE_ID` means the older Herdr TUI — wrong
 substrate, stop and tell the user. Both set is ambiguous — stop and ask.
 
-An L1 panel is not a cross-model panel. Say so at the top of the report and in
-the verdict block; a weaker panel that ran is useful only while its weakness
-is visible.
+An L1 panel is not verified cross-model merely because it uses another
+process. Without actual identity evidence it is `CROSS-MODEL UNVERIFIED`;
+actual evidence of a shared family is `SAME-FAMILY`. Say so at the top of the
+report and in the verdict block; a weaker panel that ran is useful only while
+its weakness is visible.
 
 L2's verdict is an exit code, because nothing is watching it:
 
@@ -124,10 +127,13 @@ dispatching, and record it in the report either way.
 runs — `pytest` is often absent. A reviewer that cannot run tests will report
 unverified claims, and "verified" is the one word that must never be loose.
 
-**Model check.** Look up the reviewer candidates in `references/agents.md`. If
-every available reviewer is your own model's family, say so and let the user
-decide — but do not refuse to run. A weaker review that ran is more useful
-than no review, as long as its weakness is visible. Record it in the report.
+**Model check.** Look up the reviewer candidates in `references/agents.md` and
+record requested launch metadata. Follow `references/model-identity.md` to
+capture actual runtime evidence and run `scripts/model_identity.py`. An
+explicit `--model` alone is UNVERIFIED. Unknown identity does not block a local
+review. If actual identities establish a same-family panel, say so and let the
+user decide — but do not refuse to run. Record the declaration and reviewer
+family count in the report.
 
 ## 1. Intent and scope
 
@@ -418,11 +424,19 @@ Spec          NOT RUN    no spec source was found
 
 An axis that did not run is never reported as passing.
 
-**Name the panel above the verdicts** — each reviewer's transport and model
-family, e.g. `panel: opencode/DeepSeek (Skeptic@Correctness,
-Skeptic@Spec) · claude (Architect@Standards)`. Agent CLIs pick models that
-change without notice, and a reader cannot discount a same-family panel they
-cannot see.
+**Name the panel above the verdicts** — each participant's transport,
+requested provider/model, and actual provider/model or `UNKNOWN`, with its
+pair for reviewers. Then copy the helper's declaration and count:
+
+```
+panel: opencode/requested provider-b/model-b; actual provider-c/model-c (Skeptic@Correctness)
+CROSS-MODEL VERIFIED | CROSS-MODEL UNVERIFIED | SAME-FAMILY
+REVIEWER FAMILIES: <n>
+```
+
+Never replace an unknown actual identity with the CLI name or requested model.
+Agent CLIs pick models that change without notice, and a reader cannot discount
+an unverified or same-family panel they cannot see.
 
 **An adjudicator is for a real contradiction, not for a difference between
 axes.** Dispatch one only when two reviewers reach opposite conclusions about
@@ -459,7 +473,9 @@ stylistic noise rather than new defects.
 Report:
 
 ```
-panel: <transport>/<model family> per reviewer, with its pair
+panel: <transport>/<requested and actual model identity> per participant
+CROSS-MODEL VERIFIED | CROSS-MODEL UNVERIFIED | SAME-FAMILY
+REVIEWER FAMILIES: <n>
 REVIEW PASS — <n> accepted findings across <r> rounds, all fixed.
 Correctness PASS · Standards PASS · Spec PASS (or NOT RUN)
 ```
@@ -498,13 +514,16 @@ A capped review is not a passing review. Say which findings were still open.
 - Never merge or rerank findings across axes, and never rerank lenses within
   an axis.
 - Never report an axis that did not run as passing.
-- Never let the reviewer's model family silently match your own without saying
-  so in the report.
+- Never let the reviewer's actual model family silently match your own without
+  saying so in the report.
+- Never infer actual model identity or family from a CLI name, requested model,
+  catalog, default, OSC status, prefix, or memory.
 
 ## References
 
 - `references/lenses.md` — the three lens definitions
 - `references/agents.md` — how to start each coding agent as a reviewer
+- `references/model-identity.md` — requested/actual evidence and panel declaration
 - `references/task-packet.md` — the packet to hand a reviewer
 - `references/troubleshooting.md` — measured failure modes and their fixes
 - `references/finding-format.md` — the shared finding format every reviewer
