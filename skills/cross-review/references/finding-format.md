@@ -8,9 +8,33 @@ verbatim, so the packet stands alone without becoming a second owner.
 
 ## Notes for controllers
 
+- Reviewers produce raw **Observations**, not Finding identities. The
+  controller imports each Markdown report with `run_state.py import-report`,
+  preserving its raw bytes and header, and maps the Observations to
+  controller-issued **Finding** IDs under controller control. Location is
+  evidence and a clustering hint, never identity: two defects on one line stay
+  separate, and one defect that moves lines keeps its ID. Merges re-associate
+  Observations without deleting them; splits create a fresh ID linked to the
+  source with a reason. Finding IDs are never reused.
+- Cross-axis Observations may corroborate one Finding without sharing a
+  verdict. The controller records a **Ruling** per `(Finding, axis)` as
+  `accepted`, `rejected`, or `deferred` with a reason; an axis verdict uses
+  only Rulings in its own axis.
+- For an accepted Finding, the controller records a **Resolution** of `OPEN`,
+  `PARTIAL`, `NOT_FIXED`, or `FIXED` from snapshot-backed evidence. A
+  reviewer's FIXED / NOT FIXED / PARTIAL claim is an Observation, not a
+  Resolution; tracking a fix outside an explicit Fix Authorization is
+  rejected.
+- Missing, malformed, or timed-out reviewer output is incomplete evidence,
+  never `No findings.`. Import it as incomplete, so axis coverage cannot look
+  clean.
+- Round-two packets receive the controller-issued Finding IDs and their prior
+  Rulings/Resolutions from run state; reviewers refer to those IDs and never
+  invent new ones.
 - The header is the only part of this contract that is optional to a harness.
   Codex ships its own copy of this format; a report that omits the header is
-  still a valid report, filed as axis-undeclared.
+  still a valid report, imported with `axis: undeclared` and never guessed into
+  an axis.
 - The packet pastes the contract section **from `## Flag a finding only when
   all of these are true` to the end of this file**, verbatim. Everything
   above this section is addressed to controllers and stays out of the packet.

@@ -98,7 +98,9 @@ Paths are resolved by the process working directory, so use absolute paths or
 invoke the helper from the run directory. Set `session_id` to the launch/run
 session when known. If it is `null`, one unambiguous run JSONL session ID can
 bind the exported session. A launch/runtime session mismatch is a conflict and
-cannot establish actual identity.
+cannot establish actual identity. An optional `pair` field such as
+`Skeptic@Correctness` is preserved on each reviewer record for the exported
+panel report.
 
 ## Repeatable CLI
 
@@ -114,6 +116,17 @@ different versioned registry; the shipped registry is the default. Standard
 output is stable JSON when `--output` is omitted. `--output` writes the same
 UTF-8 JSON without a BOM and atomically replaces the previous result. Repeated
 invocations do not append records or alter raw evidence.
+
+Record the result in the run state (after `run_state.py init` created the run):
+
+```sh
+python <skill-dir>/scripts/run_state.py record-model-identity --run-dir "$RUN_DIR" \
+  --result model-identity-result.json
+```
+
+The helper is idempotent and preserves `participants`, `actual`,
+`runtime_evidence`, and `conflicts`; `export` renders the declaration,
+`REVIEWER FAMILIES: N`, and per-participant requested/actual summary.
 
 The result preserves each launch record and adds `actual`, `family`, parser
 `status`, extracted `identities`, and `conflicts`. Its panel fields are:

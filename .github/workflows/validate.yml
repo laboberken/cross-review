@@ -17,6 +17,20 @@ jobs:
           test -f README.md
           test -f README.zh-CN.md
           test -f LICENSE
+          test -f GLOSSARY.md
+          test -f docs/design.md
+          test -f docs/specs/trusted-cross-review.md
+          test -f docs/adr/0001-separate-findings-from-observations.md
+          test -f evaluation/README.md
+          test -f skills/cross-review/scripts/run_state.py
+          test -f skills/cross-review/scripts/model_identity.py
+          test -f skills/cross-review/references/model-families.json
+          test -f tests/protocol/test_protocol.py
+          test -f tests/protocol/run-tests.sh
+          test -f tests/protocol/run-tests.ps1
+          # Evaluation and tests never ship inside the installed skill tree.
+          test ! -e skills/cross-review/evaluation
+          test ! -e skills/cross-review/tests
 
       - name: Check the toolkit holds its skill
         run: |
@@ -143,13 +157,18 @@ jobs:
       - name: Check scripts parse, under dash as well as bash
         run: |
           set -e
-          for f in skills/cross-review/scripts/*.sh; do
+          for f in skills/cross-review/scripts/*.sh \
+                   tests/fixture/run-tests.sh \
+                   tests/protocol/run-tests.sh; do
             bash -n "$f"
             # CI invokes these with sh, which is dash on this image.
             case "$(basename "$f")" in
               *.sh) dash -n "$f" ;;
             esac
           done
+
+      - name: Compile Python helpers, evaluation, and tests
+        run: python -m compileall -q skills/cross-review/scripts evaluation tests
 
       - name: add-agent.sh produces a conforming template
         run: |
@@ -181,6 +200,12 @@ jobs:
 
       - name: Evaluation — corpus, isolation, scorer, and acceptance scenario 8
         run: python -m unittest discover -s tests/evaluation -p 'test_*.py' -v
+
+      - name: Protocol integration — end-to-end and acceptance scenario 10
+        run: python -m unittest discover -s tests/protocol -p 'test_*.py' -v
+
+      - name: Protocol integration — PowerShell runner parity
+        run: pwsh -NoProfile -File tests/protocol/run-tests.ps1
 
       # `fixed` mode runs every case against the corrected module. Plain mode
       # is RED on A and B by design — the planted defects prove the tests
@@ -262,12 +287,54 @@ jobs:
           if sh "$c" "$tmp/target"; then
             echo "absence was not detected" >&2; exit 1; fi
 
+      - name: Check protocol documentation contracts
+        run: |
+          set -e
+          # The controller protocol wires every helper end to end.
+          for token in 'run_state.py init' 'run_state.py preflight' \
+                       'run_state.py import-report' 'run_state.py record-model-identity' \
+                       'model_identity.py' 'run_state.py incomplete' \
+                       'run_state.py authorize' 'run_state.py resolve' \
+                       'run_state.py import-gate-report' 'run_state.py gate' \
+                       'run_state.py export'; do
+            grep -qF "$token" skills/cross-review/SKILL.md
+          done
+          ! grep -q 'Deduplicate by location before ruling' skills/cross-review/SKILL.md
+          ! grep -q 'five ingredients' skills/cross-review/references/task-packet.md
+          ! grep -q 'git diff <BASELINE_SHA>' skills/cross-review/references/task-packet.md
+          for token in 'six ingredients' 'git diff <BASE> <SNAP>' \
+                       'git diff <PREVIOUS_SNAP> <CURRENT_SNAP>' \
+                       'controller-issued Finding IDs'; do
+            grep -qF "$token" skills/cross-review/references/task-packet.md
+          done
+          for token in 'Observation' 'Finding' 'Ruling' 'Resolution' 'incomplete'; do
+            grep -qF "$token" skills/cross-review/references/finding-format.md
+          done
+          for token in 'model evidence' 'opencode-session' 'codex-session'; do
+            grep -qF "$token" skills/cross-review/references/agents.md
+          done
+          ! grep -q -- '--fix-all' skills/cross-review/commands/cross-review.md
+          for f in skills/cross-review/examples/*.md; do
+            grep -qF 'Historical record' "$f"
+          done
+          for d in D28 D29 D30 D31 D32 D33; do
+            grep -q "^### $d" docs/design.md
+          done
+
       - name: README points at the directory npx installs to
         run: |
           set -e
           ! grep -q '\.claude/skills/cross-review/scripts' README.md
+          ! grep -q '\.claude/skills/cross-review/scripts' README.zh-CN.md
           grep -q 'npx skills add' README.md
+          grep -q 'npx skills add' README.zh-CN.md
+          grep -q '~/.agents/skills' README.md
+          grep -q '~/.agents/skills' README.zh-CN.md
           grep -qi 'does not install\|not install the\|templates are separate\|second step' README.md
+          grep -q 'review-only' README.md
+          grep -q 'review-only' README.zh-CN.md
+          grep -q 'Integration Gate' README.md
+          grep -q 'Integration Gate' README.zh-CN.md
 
       # README's install check tells users what the shipped command must say.
       # Lock it to the template's own launch line, or a rename ships the old

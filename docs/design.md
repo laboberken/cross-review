@@ -4,11 +4,24 @@ Written 2026-11-14, after a design interview. Records why the toolkit is
 shaped the way it is. Read `README.md` for what it does and `GLOSSARY.md` for
 the vocabulary.
 
-## Current state (v1)
+## Current state (trusted cross-review, 2026-12-19)
+
+The current protocol is specified in `docs/specs/trusted-cross-review.md`. It
+adds five capabilities to the v1/v2 process below: verified model identity with
+panel declarations, run-local Finding/Observation state with per-axis Rulings
+and snapshot-backed Resolutions, hidden-oracle evaluation outside the skill,
+review-only default with scoped Fix Authorization, and a cumulative Integration
+Gate after any code change. One skill (`cross-review`) owns the controller
+protocol; the finding contract lives in `references/finding-format.md` and
+`review-agent` is gone (D1 amendment, D28-D33). The v1 snapshot below is kept
+as history.
+
+## Current state (v1, historical)
 
 `cross-review` dispatches independent reviewer agents on different model
 families as visible panes in one Herdr tab, rules on each finding, and
-re-reviews only the delta. `review-agent` supplies the finding contract.
+re-reviews only the delta. `review-agent` supplied the finding contract (later
+folded into `references/finding-format.md`; see D1).
 
 Measured result: on one diff, Claude Code found two defects Codex missed and
 Codex found none Claude Code missed. The union is the finding set; the
@@ -55,6 +68,12 @@ Every implementation decision in the spec, and where it is recorded here.
 | Contract change | D17 |
 | Registry friction | D18 |
 | Workflow independence | D19 |
+| Run-local domain state and Finding identity | D28 |
+| Model identity from runtime evidence and panel declaration | D29 |
+| Hidden-oracle evaluation outside the skill | D30 |
+| Review-only default, Fix Authorization, Resolution evidence | D31 |
+| Integration Gate as a separate cumulative phase | D32 |
+| Protocol integration, docs cleanup, deterministic e2e/Windows checks | D33 |
 
 ## Decisions
 
@@ -135,6 +154,11 @@ Two axes at one location is corroboration, credited to both.
 **Why.** Location is the finding; severity is an opinion. Measured: Claude
 P3 and Codex P2 on the same line.
 
+**Amended 2026-12-19 (D28, ADR 0001).** Location is evidence and a clustering
+hint, not Finding identity: two defects on one line stay separate and one
+defect moving lines keeps its ID. Corroboration is represented by multiple
+Observations associated with one controller-owned Finding.
+
 ### D7 — Adjudicator only for same-axis contradictions
 
 Dispatch only when two reviewers reach opposite conclusions about the same
@@ -197,6 +221,11 @@ and a review leaves nothing behind. Verified that `.review/`-style artefacts
 do not contaminate a stash baseline either way, so this is about hygiene, not
 correctness.
 
+**Amended 2026-12-19 (D28).** New runs use the unique run-scoped layout
+`<git-dir>/cross-review/runs/<run-id>/run.json` and `round-N/`, so concurrent
+or repeated runs never share mutable state; unscoped `round-N/` is legacy read
+compatibility only.
+
 **Rejected.** Configurable path plus an auto-written exclude line: more
 discoverable, one more moving part.
 
@@ -236,7 +265,9 @@ once.
   `reviewer`).
 - **L2** print mode (`codex exec`, `opencode run`, `claude -p` — all verified
   present on this machine).
-- **L1** same-harness subagent, announced as same-family.
+- **L1** same-harness subagent, declared by actual runtime evidence like any
+  other rung: `CROSS-MODEL UNVERIFIED` unless evidence establishes identities,
+  `SAME-FAMILY` only from actual shared family (D29).
 
 **Why.** The packet, the rulings, and the delta logic are identical at all
 three rungs; only the process launch differs. One protocol, three launches,
@@ -292,6 +323,9 @@ filed under Correctness with a note.
 Making the header mandatory would disqualify a whole harness over a formatting
 preference. P0–P3 and `No findings.` stay byte-identical so reports remain
 comparable.
+
+**Amended 2026-12-19 (D28/D33).** A headerless report is imported with
+`axis: undeclared` and shown under Undeclared, never guessed into Correctness.
 
 ### D18 — Registry gains a friction column; opencode is the default
 
@@ -457,6 +491,138 @@ discount a same-family panel they cannot see.
 **Rejected.** Trusting delivery labels: the label is transport data, and the
 transport is the thing that failed.
 
+**Amended 2026-12-19 (D29).** The panel declaration uses actual model identity
+from run-tied runtime evidence, not CLI names; unknown identities declare
+`CROSS-MODEL UNVERIFIED` and `REVIEWER FAMILIES: N` is reported separately.
+
+## Decisions from trusted cross-review
+
+Added 2026-12-19, implementing `docs/specs/trusted-cross-review.md`. The
+earlier decisions remain as history; where they conflict, these amendments and
+the ADR govern.
+
+### D28 — Run-local state separates Findings from Observations
+
+Each run uses a unique atomic directory `<git-dir>/cross-review/runs/<run-id>/`
+with `run.json`, raw reviewer Markdown under `round-N/`, and an optional
+`report.md`. `scripts/run_state.py` is the mechanical owner: init, preflight
+test command, report import preserving raw bytes, incomplete evidence,
+controller-issued Finding IDs, merge/split by Observation re-association,
+per-axis Rulings, Fix Authorizations, snapshot-backed Resolutions, model
+identity record, Integration Gate, and stable JSON/Markdown export. Writes are
+atomic and retries are idempotent.
+
+A Finding is an underlying defect with a run-local stable ID; an Observation is
+one reviewer's report in one round/location/axis/lens and is immutable. Location
+is a clustering hint, never identity (ADR 0001). A Ruling belongs to
+`(finding, axis)`; an axis verdict uses only its own Rulings. A Resolution
+belongs to an accepted Finding and moves through `OPEN`, `PARTIAL`, `NOT_FIXED`,
+`FIXED` only on controller-confirmed snapshot evidence. Missing, malformed, or
+timed-out reports are incomplete Observations, never clean.
+
+**Why.** Acceptance scenarios 1-3 and 9: two defects on one line stay separate,
+a moved defect keeps identity, cross-axis corroboration counts once without
+erasing independent Standards rejection, incomplete coverage is visible, and
+retried commands cannot duplicate state.
+
+**Rejected.** Semantic auto-merge by `file:line`: it merges distinct defects
+and breaks when lines move. **Rejected.** Reviewer-owned JSON IDs: reviewers
+keep the Markdown contract while the controller owns structured state.
+
+### D29 — Model identity needs runtime evidence
+
+A versioned exact-pair family registry (`references/model-families.json`) and
+`scripts/model_identity.py` record requested and actual identities separately.
+Only runtime output or an exported session tied to this run establishes actual
+identity; explicit `--model`, CLI names, defaults, catalogs, OSC status/titles,
+prefixes, and memory establish only requested identity or nothing. Conflicts are
+retained and actual identity wins. Panel declaration is `CROSS-MODEL VERIFIED`
+(every participant actual known and every reviewer differs from the controller),
+`SAME-FAMILY` (known shared family), or `CROSS-MODEL UNVERIFIED` (absent,
+unknown, or inconsistent); `REVIEWER FAMILIES: N` is reported separately.
+Unknown identity never blocks a local review. Captured formats are established
+by small real probes (currently OpenCode run/session and Codex exec/session
+JSONL); unsupported L2/L3 paths remain unverified.
+
+**Why.** Acceptance scenario 4 and GLOSSARY vocabulary: a CLI name or requested
+flag cannot tell the reader which model actually reviewed the change.
+
+**Rejected.** Inferring families from model-name prefixes or CLI names: the
+registry is exact-pair and versioned, and unknown stays unknown.
+
+### D30 — Evaluation lives outside skill installation
+
+`evaluation/` is repository-only and deliberately outside `skills/`. It holds
+twelve cases (eight defective, two clean, two tempting-but-correct traps), each
+with base/changed trees, allowlisted inputs, executable validation, and a frozen
+oracle. The runner materializes only allowed inputs into an isolated scratch git
+repo; the independent scorer reads run JSON only after controller Rulings. The
+primary comparison holds controller, intent, scope, packet, axis/lens, and panel
+size fixed while changing reviewer family; single-reviewer is a cost baseline.
+At least three repetitions retain per-run variance and model provenance. Primary
+metrics count underlying Findings (accepted matching axis observation = TP,
+accepted unmatched = FP, unmatched/rejected oracle or required-axis `NOT RUN` =
+FN); incomplete reports are never clean. A live baseline is `NOT RUN` with
+missing evidence unless authenticated real CLIs run; results are never
+simulated.
+
+**Why.** Acceptance scenario 8; model-behaviour measurement stays out of CI and
+never contaminates product docs or installed skills.
+
+### D31 — Review-only default and scoped Fix Authorization
+
+`/cross-review` defaults to review-only and ends with `Integration Gate: NOT
+RUN` plus `REVIEW COMPLETE`, never a claim that every finding is fixed. `--fix`
+only enables a post-report selection step: no selection, no interaction, or
+unclear scope means no code change. Each authorization names current accepted
+Findings, exact paths, and intent; new findings, changed root cause, expanded
+paths, or changed intent require a new authorization. Controller resolutions
+require snapshot-backed evidence and the helper rejects paths outside the
+authorization. A partial fix loop ends with `FIX LOOP COMPLETE — X of Y fixed`
+and leaves other accepted Findings `OPEN`.
+
+**Why.** Acceptance scenarios 5 and 6; authorization is scoped permission, not
+mode-wide permission to edit.
+
+### D32 — Integration Gate is a separate cumulative phase
+
+Any run that changed code requires the gate after delta convergence; pure
+review-only does not. It is not a Round or Axis, never reruns Spec or Standards,
+and never overwrites their verdicts. It diffs original `BASE` against final
+`FINAL_SNAP`, verifies controller-confirmed Resolutions, runs the complete
+preflight-verified project test command, and uses one preferably fresh
+`Skeptic@Correctness` reviewer with `FRESHNESS: FRESH` or `REUSED` disclosed.
+Results are `PASS`, `FAIL`, `INCOMPLETE`, or `NOT RUN`; test failure or a
+confirmed regression is `FAIL`, missing/timed-out/insufficient evidence is
+`INCOMPLETE`, and any later code change invalidates the old result to `NOT RUN`.
+A gate `PASS` may retain unfixed accepted Findings `OPEN`.
+
+**Why.** Acceptance scenario 7: two clean deltas can still interact; targeted
+tests never replace the complete test command.
+
+### D33 — One documented controller protocol and deterministic integration
+
+`SKILL.md` owns the end-to-end controller flow and explicitly uses
+`run_state.py`, `model_identity.py`, `evaluation/` (repository checkout), and
+the gate helpers. Legacy contradictions were resolved: same-family panels are
+declared `SAME-FAMILY` rather than silently downgraded or blocked; controller
+may `hc kill`/`hc rm` only a never-delivered launch (`first_message.sent:
+false`); all review scopes use two-object `BASE`/`SNAP` (or two-snapshot) diffs;
+packets have six ingredients plus the pasted contract; the single-skill
+topology is documented; `.review/` and old `review-agent` references are marked
+historical; review-only is the default in both READMEs; controller notes use
+Finding/Observation/per-axis Ruling/Resolution; the agent registry records
+model-evidence capture; round-two packets carry controller-issued Finding IDs
+and prior state, and the Integration Gate has its own packet.
+
+CI validates the new scripts, Python compilation, documentation contracts,
+deterministic helper/corpus/scorer tests, fixture runners under `sh` and `pwsh`,
+and a deterministic end-to-end protocol suite that also asserts the existing
+snapshot, template, and fixture checks remain green (acceptance scenario 10).
+The suite has a PowerShell runner so the Windows path is exercised without
+Bash-only assumptions in the new helpers. Live model matrices are not CI work
+and are never fabricated.
+
 ## Known limits
 
 - The read-only contract is an instruction plus a scoped allow-list, not a
@@ -469,6 +635,12 @@ transport is the thing that failed.
   avoided by choosing a reviewer that does not raise them.
 - A reviewer that reports a real defect with a wrong worked example can still
   mislead an author who transcribes it. Re-derivation is the only defence.
+- Runtime-evidence parsers exist only for the captured OpenCode run/session and
+  Codex exec/session formats; L3 screen/status and other agent formats remain
+  `CROSS-MODEL UNVERIFIED` until a real probe establishes them.
+- A live evaluation baseline remains `NOT RUN` unless authenticated real CLIs
+  are available; recorded smoke attempts retain their observed `NOT RUN` and
+  `INCOMPLETE` reasons rather than a simulated score.
 
 ## Verification
 
@@ -492,6 +664,15 @@ that needs a model to run, and no test here asserts model behaviour. What is
 automated is the defect and the process guarantees; the panel's coverage stays
 a manual check.
 
+The trusted protocol adds deterministic suites, all standard library and never
+invoking model CLIs: `tests/run_state` (Findings/Observations/rulings/
+authorization/gate), `tests/model_identity` (captured fixture declarations),
+`tests/evaluation` (corpus/isolation/scorer/report/live policy), and
+`tests/protocol` (end-to-end helper flow plus acceptance scenario 10 checks that
+the shipped snapshot, template, and fixture tests remain green, with a
+PowerShell runner). CI also runs `compileall`, shell syntax checks, and
+`git diff --check` locally in the verification recipe.
+
 ## Measured facts
 
 Verified on this machine while designing, not read from documentation:
@@ -505,3 +686,9 @@ Verified on this machine while designing, not read from documentation:
 - Python 3.15.1 is present; pytest is not.
 - `codex exec`, `opencode run`, and `claude -p` are all present.
 - `hc 0.1.21`, with `$HC_TERMINAL_ID` set, so L3 is live in this environment.
+- On 2026-12-19 local capability probes captured OpenCode v2.6.4
+  `opencode-go/kimi-k3.1-pro` and Codex CLI 0.169.0
+  `custom/deepseek-v4.1-flash` field shapes into `tests/model_identity/fixtures`;
+  the Claude Code probe failed before producing evidence, so no Claude parser is
+  claimed. Live evaluation smoke runs recorded `NOT RUN` / `INCOMPLETE` reasons
+  only; the full 108-run matrix remains `NOT RUN`.

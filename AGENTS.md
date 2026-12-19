@@ -1,6 +1,6 @@
 # cross-review
 
-A two-skill toolkit for coding agents: cross-model adversarial review. See
+A one-skill toolkit for coding agents: cross-model adversarial review. See
 [README.md](README.md) for what it is and why.
 
 ## Agent skills

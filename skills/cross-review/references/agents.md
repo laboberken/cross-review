@@ -3,8 +3,8 @@
 How to start each coding agent as a reviewer under `hc`.
 
 The **protocol is agent-agnostic**: the packet is text, the delivery clause is
-text, and the finding format is text. Only the four things below vary per
-agent, and they all live here.
+text, and the finding format is text. Only the agent-specific facts below vary
+per agent, and they all live here.
 
 | Field | Meaning |
 |---|---|
@@ -14,6 +14,7 @@ agent, and they all live here.
 | `status` | whether it reports agent status (OSC 7501), and whether that is verified |
 | `dialogs` | startup dialogs that block the first message, and how to clear them |
 | `friction` | how much babysitting it costs at L3 — see the ladder below |
+| `model evidence` | which captured runtime format, if any, can prove actual identity |
 
 ## Prefer the lowest-friction agent
 
@@ -60,20 +61,46 @@ back, so the controller reads the findings file after the process exits.
 
 For every controller and reviewer, record transport, CLI/version, exact argv,
 session ID when available, requested provider/model/variant, launch evidence,
-and raw runtime evidence references. Use
-`references/model-identity.md` and `scripts/model_identity.py` to produce the
-panel declaration and `REVIEWER FAMILIES: N` count.
+and raw runtime evidence references. Use `references/model-identity.md` and
+`scripts/model_identity.py` to produce the panel declaration and
+`REVIEWER FAMILIES: N` count, then record the result in run state with
+`run_state.py record-model-identity`.
 
 An explicit model flag is only **requested** identity. Neither the CLI names in
-this registry nor their defaults, catalogs, OSC status, titles, or name
-prefixes prove **actual** identity or family. Actual identity requires runtime
-evidence tied to this run. The currently supported captured formats are
-OpenCode run/session JSON and Codex exec/session JSONL; unsupported L3 and
-other L2 paths stay UNVERIFIED. Unknown identity does not block the review.
+this registry nor their defaults, catalogs, OSC status, titles, prefixes, or
+name prefixes prove **actual** identity or family. Actual identity requires
+runtime output or an exported session tied to this run. The currently supported
+captured formats are OpenCode run/session JSON and Codex exec/session JSONL;
+unsupported L3 and other L2 paths stay UNVERIFIED. Unknown identity does not
+block the review.
 
 If requested and actual identities conflict, preserve the conflict and use the
 actual identity. If runtime evidence conflicts with itself or the session,
 leave actual identity unknown rather than guessing.
+
+### Capturing model evidence per agent
+
+- **opencode (L2)**: redirect `opencode run --format json` stdout to
+  `reviewer.jsonl` (`opencode-jsonl`), and export the matching session as
+  `reviewer-session.json` (`opencode-session`) with
+  `opencode session export <sessionID>`. The run JSONL proves session binding;
+  the exported assistant message establishes the actual provider/model.
+- **codex (L2)**: redirect `codex exec --json` stdout to `reviewer.jsonl`
+  (`codex-jsonl`), and reference the matching rollout JSONL whose filename
+  contains the returned thread ID under `$CODEX_HOME/sessions/` (normally
+  `~/.codex/sessions/`) as `codex-session`. The exec JSONL proves session
+  binding; the session JSONL establishes provider/model.
+- **claude**: requested model flags and CLI output are recorded, but no
+  successful captured model-identity format is supported yet (the local probe
+  failed before producing evidence), so Claude panels remain
+  `CROSS-MODEL UNVERIFIED` until a real probe establishes a parser. Do not
+  promote `--model` or the CLI name to actual identity.
+- **L3 interactive panes (all agents)**: screen text, OSC titles/status, and
+  the launch command are not model identity evidence. Until a real captured
+  format is added for an L3 path, L3 panels are `CROSS-MODEL UNVERIFIED`.
+- **dsh-tui, dsh, pi, other CLIs**: no supported runtime evidence format yet;
+  record requested metadata and treat actual identity as UNKNOWN / UNVERIFIED
+  unless `references/model-identity.md` gains a probed format.
 
 ## Registered agents
 
@@ -104,6 +131,8 @@ leave actual identity unknown rather than guessing.
 - **notes**: `--permission-mode plan` makes it read-only but also prevents it
   from writing its findings file, so it is not a substitute for scoping
   `Write`.
+- **model evidence**: no supported captured actual-model format yet; requested
+  `--model` and CLI output are recorded but remain `CROSS-MODEL UNVERIFIED`.
 
 ### codex (Codex CLI)
 
@@ -139,6 +168,9 @@ leave actual identity unknown rather than guessing.
 - **notes**: **must run with `--no-daemon`** (including through a template),
   or its commands execute outside Core and the reviewer stops being a child.
   The flag is supported (`codex --help` lists it).
+- **model evidence**: `codex exec --json` run JSONL (`codex-jsonl`, session
+  binding) plus the matching rollout JSONL under `$CODEX_HOME/sessions/`
+  (`codex-session`, actual provider/model). L3 screen/status is not evidence.
 - **sandbox**: give it write access to the workspace and no approval prompts,
   or it will stall on a permission dialog when it writes its findings file
   and when it runs the delivery command:
@@ -173,7 +205,12 @@ leave actual identity unknown rather than guessing.
 - **template**: `reviewer-opencode`. Built from `reviewer-codex`'s contract;
   it submits its own paste, so it needs no follow-up key.
 - **notes**: the binary also emits an OSC title, so the terminal title in the
-  Herdr window shows the session title.
+  Herdr window shows the session title. The title is display, not identity
+  evidence.
+- **model evidence**: `opencode run --format json` output (`opencode-jsonl`,
+  session binding) plus `opencode session export <sessionID>`
+  (`opencode-session`, actual provider/model). L3 screen/status is not
+  evidence.
 - **parallel panes**: **measured 2026-11-16 — do not run two opencode
   reviewers as panes in one round.** Three parallel L3 panes shared one
   opencode server; their session titles continued each other's, and one pane
@@ -193,10 +230,13 @@ leave actual identity unknown rather than guessing.
 - **status**: **unverified** — depends on which backend is selected, since the
   backend determines which TUI is running underneath.
 - **dialogs**: unknown.
+- **model evidence**: no supported captured runtime format; requested flags
+  only, so actual identity remains `CROSS-MODEL UNVERIFIED`.
 - **notes**: the launcher can migrate sessions between `claude-code`, `codex`,
   `omp`, `zcode` and `grok-build`, and can boot a profile from
-  `$DSH_HOME/profiles`. A different backend is a different model family,
-  which is the point.
+  `$DSH_HOME/profiles`. A different backend may be a different model family,
+  which is the point; verify actual identity with runtime evidence rather
+  than assuming it from the launcher name.
 
 ### dsh (profile launcher)
 
@@ -206,6 +246,8 @@ leave actual identity unknown rather than guessing.
 - **prompt**: `argv` after `--`.
 - **status**: **unverified**.
 - **dialogs**: unknown.
+- **model evidence**: no supported captured runtime format; remains
+  `CROSS-MODEL UNVERIFIED` until a probe establishes one.
 
 ### pi
 
@@ -214,6 +256,8 @@ leave actual identity unknown rather than guessing.
 - **prompt**: `argv`.
 - **status**: **unverified**, and not installed on this machine.
 - **dialogs**: unknown.
+- **model evidence**: no supported captured runtime format; requested flags
+  remain `CROSS-MODEL UNVERIFIED`.
 
 ### Any other CLI agent
 
@@ -266,20 +310,25 @@ Interactive TUI mode is the requirement, not a preference.
 
 ## Choosing the reviewer
 
-Prefer a reviewer whose model family differs from the author's. Same-family
-reviewing shares the model's blind spots; a clean context alone does not fix
-that.
+Prefer a reviewer whose actual model family differs from the controller's;
+same-family reviewing shares the model's blind spots, and a clean context alone
+does not fix that. This is a selection goal, not identity evidence: record
+actual identities per `references/model-identity.md` and let
+`model_identity.py` declare the panel.
 
-When the only available reviewer shares the author's family, **say so and
-record it** in the report — do not silently proceed, and do not refuse to run.
-A weaker review that ran is more useful than no review, as long as its
-weakness is visible.
+When actual evidence shows only a shared family, declare `SAME-FAMILY` and
+continue — do not silently proceed as if cross-model, and do not refuse to
+run. When evidence is absent or unsupported, declare `CROSS-MODEL UNVERIFIED`;
+unknown identity never blocks a local review. A weaker panel that ran is more
+useful than no review as long as its declaration is visible in the report.
 
 ## The author's side is symmetric
 
-The controller can be any agent. This skill lives in `~/.claude/skills`, which
-is read natively by Claude Code, read as a compatibility source by opencode,
-and reachable by codex through directory junctions into `~/.codex/skills`. A
-Claude Code session that writes the code can therefore dispatch an opencode or
-codex reviewer through the same flow, with the same packet, and collect the
-report the same way.
+The controller can be any agent. The shared skill installs under
+`~/.agents/skills`, which agents consume directly or through their own
+compatibility links: Claude Code also reads `~/.claude/skills` manually,
+opencode reads it as a compatibility source, and codex reads only
+`~/.codex/skills`, reachable through directory junctions. A Claude Code session
+that writes the code can therefore dispatch an opencode or codex reviewer
+through the same flow, with the same packet, and collect the report the same
+way.

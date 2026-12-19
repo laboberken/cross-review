@@ -66,9 +66,10 @@ The prompt is six ingredients, in this order:
    success looks like
 2. the **lens** — the full text above, not a summary
 3. the **axis** — the full text from `axes.md`, not a summary
-4. the **scope** — the exact diff command and the baseline sha
-5. the **project rules** — the repository's own `AGENTS.md`, with its test
-   command
+4. the **scope** — the exact two-object diff command and both tree ids
+   (`BASE`/`SNAP` for round 1, previous/current snapshots for each delta)
+5. the **project rules** — the repository's own `AGENTS.md`, with its complete
+   preflight-verified test command
 6. the **delivery clause** — where to write the findings and how to report back
 
 Plus the standing instructions in `finding-format.md`: the finding format, the
@@ -92,7 +93,7 @@ style findings dressed up as defects.
 ## Common failure mode to avoid
 
 A reviewer that was given the intent but not the scope will review the whole
-repository, or the wrong change. Give it a diff command and a baseline sha, and
-in the packet tell it to check that what it is about to review is what the
-scope says — a reviewer that silently reviews a different diff is worse than
-no reviewer.
+repository, or the wrong change. Give it the exact two-object diff command and
+both tree ids, and in the packet tell it to check that what it is about to
+review is what the scope says — a reviewer that silently reviews a different
+diff is worse than no reviewer.

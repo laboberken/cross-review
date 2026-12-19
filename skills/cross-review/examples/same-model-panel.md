@@ -1,5 +1,13 @@
 # A same-model panel, and the host that could not be measured
 
+> **Historical record.** Measured before the trusted cross-review protocol.
+> The old v2 wording that L1/same-harness is automatically "announced as
+> same-family" is superseded: with no run-tied actual model evidence the panel
+> declaration is `CROSS-MODEL UNVERIFIED`; only actual identities establish
+> `SAME-FAMILY`, and CLI names or hosts are not identity evidence. The packet
+> and path details below are historical; current findings live under
+> `<git-dir>/cross-review/runs/<run-id>/round-<N>/`.
+
 Two reviewers, the same model, different hosts. One round produced a usable
 review; the other produced nothing at all. Both results are recorded here
 because the second one is the more useful finding.
