@@ -29,6 +29,8 @@ _AXIS_LABELS = (("correctness", "Correctness"), ("spec", "Spec"), ("standards", 
 _EXPORT_AXES = _AXIS_LABELS + (("undeclared", "Undeclared"),)
 _VERDICTS = {"accepted", "rejected", "deferred"}
 _RESOLUTIONS = {"OPEN", "PARTIAL", "NOT_FIXED", "FIXED"}
+_GATE_FRESHNESS = {"FRESH", "REUSED"}
+_GATE_RECORDED = {"PASS", "FAIL", "INCOMPLETE"}
 
 
 class ReportFormatError(ValueError):
@@ -193,9 +195,12 @@ class RunState:
         data = {
             "schema_version": SCHEMA_VERSION,
             "run_id": candidate,
+            "repository": str(repository),
             "mode": "review-fix" if fix else "review-only",
             "original_base": original_base,
             "original_snapshot": original_snapshot,
+            "current_snapshot": original_snapshot,
+            "preflight_test_command": None,
             "snapshots": {
                 "original_base": original_base,
                 "original_snapshot": original_snapshot,
@@ -628,11 +633,446 @@ class RunState:
                 "authorization_id": authorization_id,
                 "changed_paths": changed_paths,
             })
+        if status != "OPEN":
+            self._data["current_snapshot"] = snapshot
+            gate = self._data.get("gate_result") or {}
+            if gate.get("status") in _GATE_RECORDED and gate.get("snapshot") != snapshot:
+                self._invalidate_gate_locked("code changed after Integration Gate", snapshot)
         self._save()
         return deepcopy(next(
             item for item in self._data["resolutions"]
             if item["finding_id"] == finding_id
         ))
+
+    def _invalidate_gate_locked(self, reason, snapshot):
+        gate = self._data.get("gate_result") or {}
+        if gate.get("status") not in _GATE_RECORDED:
+            return
+        self._data["gate_result"] = {
+            "status": "NOT RUN",
+            "invalidated": {
+                "previous_status": gate.get("status"),
+                "previous_snapshot": gate.get("snapshot"),
+                "snapshot": snapshot,
+                "reason": reason,
+            },
+        }
+
+    def _code_changed(self):
+        return any(item["status"] != "OPEN" for item in self._data["resolutions"])
+
+    @staticmethod
+    def _freshness(value):
+        if not isinstance(value, str):
+            raise ValueError("freshness must be FRESH or REUSED")
+        normalized = value.upper()
+        if normalized not in _GATE_FRESHNESS:
+            raise ValueError("freshness must be FRESH or REUSED")
+        return normalized
+
+    @_transactional
+    def record_preflight_test_command(self, command):
+        """Record the complete project test command verified during preflight."""
+        if not isinstance(command, str) or not command.strip():
+            raise ValueError("complete project test command is required")
+        command = command.strip()
+        previous = self._data.get("preflight_test_command")
+        if previous == command:
+            return {"test_command": command}
+        self._data["preflight_test_command"] = command
+        if (
+            previous is not None
+            and (self._data.get("gate_result") or {}).get("status") in _GATE_RECORDED
+        ):
+            self._invalidate_gate_locked(
+                "test command changed after Integration Gate", None,
+            )
+        self._save()
+        return {"test_command": command}
+
+    @staticmethod
+    def _gate_digest(reviewer, snapshot, freshness, kind, reason, raw):
+        return hashlib.sha256(
+            b"\0".join((
+                b"gate", reviewer.encode("utf-8"), snapshot.encode("utf-8"),
+                freshness.encode("utf-8"), kind.encode("utf-8"),
+                (reason or "").encode("utf-8"), raw or b"",
+            ))
+        ).hexdigest()[:16]
+
+    def _store_gate_incomplete(
+        self, reviewer, snapshot, freshness, kind, reason, raw, header,
+    ):
+        report_id = "R" + self._gate_digest(
+            reviewer, snapshot, freshness, kind, reason, raw,
+        )
+        existing = self._report(report_id)
+        if existing is not None:
+            return deepcopy(existing), False
+        relative_path = None
+        raw_sha256 = None
+        if raw is not None:
+            relative_path = Path("gate") / f"report-{report_id}.md"
+            _atomic_write_bytes(self.run_dir / relative_path, raw)
+            raw_sha256 = hashlib.sha256(raw).hexdigest()
+        header = header or {
+            "axis": "undeclared", "lens": "undeclared",
+            "covered": "", "not_covered": "",
+        }
+        report = {
+            "id": report_id,
+            "reviewer": reviewer,
+            "round": None,
+            "phase": "gate",
+            "snapshot": snapshot,
+            "freshness": freshness,
+            **header,
+            "status": "incomplete",
+            "incomplete_reason": kind,
+            "error": reason,
+            "raw_path": relative_path.as_posix() if relative_path else None,
+            "raw_sha256": raw_sha256,
+            "observation_ids": [],
+        }
+        self._data["reports"].append(report)
+        return deepcopy(report), True
+
+    @_transactional
+    def record_gate_incomplete(
+        self, reviewer, snapshot, freshness, kind, reason,
+    ):
+        """Record missing or unusable Integration Gate reviewer evidence."""
+        if kind not in {"missing", "malformed", "timeout"}:
+            raise ValueError(f"unknown gate incomplete reason: {kind}")
+        if not reviewer or not snapshot or not reason:
+            raise ValueError("gate reviewer, snapshot and reason are required")
+        freshness = self._freshness(freshness)
+        report, created = self._store_gate_incomplete(
+            reviewer, snapshot, freshness, kind, reason, None, None,
+        )
+        if created:
+            self._save()
+        return report
+
+    @_transactional
+    def import_gate_report(self, reviewer, snapshot, freshness, raw):
+        """Preserve and parse the single gate reviewer's Markdown report."""
+        if not isinstance(raw, bytes):
+            raise TypeError("raw report must be bytes")
+        if not reviewer or not snapshot:
+            raise ValueError("gate reviewer and snapshot are required")
+        freshness = self._freshness(freshness)
+        try:
+            header, entries = _parse_report(raw)
+        except ReportFormatError as error:
+            header = _header_prefix(raw)
+            report, created = self._store_gate_incomplete(
+                reviewer, snapshot, freshness, "malformed", str(error), raw, header,
+            )
+            if created:
+                self._save()
+            return report
+        if header["axis"] != "correctness" or header["lens"] != "skeptic":
+            raise ValueError("Integration Gate reviewer must be Skeptic@Correctness")
+        report_id = "R" + self._gate_digest(
+            reviewer, snapshot, freshness, "complete", "", raw,
+        )
+        existing = self._report(report_id)
+        if existing is not None:
+            return deepcopy(existing)
+        relative_path = Path("gate") / f"report-{report_id}.md"
+        _atomic_write_bytes(self.run_dir / relative_path, raw)
+        raw_sha256 = hashlib.sha256(raw).hexdigest()
+        observation_ids = []
+        for entry in entries:
+            observation_id = self._next_id("observation", "O")
+            observation_ids.append(observation_id)
+            self._data["observations"].append({
+                "id": observation_id,
+                "report_id": report_id,
+                "reviewer": reviewer,
+                "round": None,
+                "phase": "gate",
+                **header,
+                **entry,
+                "validity": "valid",
+                "raw_path": relative_path.as_posix(),
+                "raw_sha256": raw_sha256,
+            })
+        report = {
+            "id": report_id,
+            "reviewer": reviewer,
+            "round": None,
+            "phase": "gate",
+            "snapshot": snapshot,
+            "freshness": freshness,
+            **header,
+            "status": "complete",
+            "raw_path": relative_path.as_posix(),
+            "raw_sha256": raw_sha256,
+            "observation_ids": observation_ids,
+        }
+        self._data["reports"].append(report)
+        self._save()
+        return deepcopy(report)
+
+    def _cumulative_changed_paths(self, snapshot):
+        repository = self._data.get("repository")
+        if not repository or not Path(repository).is_dir():
+            return None, "repository path is unavailable for the cumulative diff"
+        try:
+            result = subprocess.run(
+                (
+                    "git", "-C", repository, "diff", "--name-only",
+                    self._data["original_base"], snapshot,
+                ),
+                capture_output=True, text=True,
+            )
+        except OSError as error:
+            return None, f"cannot compute the cumulative diff: {error}"
+        if result.returncode != 0:
+            detail = result.stderr.strip() or f"exit {result.returncode}"
+            return None, f"cumulative diff failed: {detail}"
+        return sorted(
+            line for line in result.stdout.splitlines() if line.strip()
+        ), None
+
+    def _run_gate_tests(self, command, snapshot, timeout):
+        base_test = {
+            "command": command,
+            "status": "missing",
+            "exit_code": None,
+            "evidence_path": None,
+            "output_sha256": None,
+        }
+        repository = self._data.get("repository")
+        if not repository or not Path(repository).is_dir():
+            return base_test, "repository path is unavailable for tests"
+
+        def as_bytes(value):
+            if value is None:
+                return b""
+            if isinstance(value, bytes):
+                return value
+            return value.encode("utf-8", "replace")
+
+        output = b""
+        exit_code = None
+        timed_out = False
+        os_error = None
+        try:
+            completed = subprocess.run(
+                command, shell=True, cwd=repository, capture_output=True,
+                timeout=timeout,
+            )
+            stdout = as_bytes(completed.stdout)
+            stderr = as_bytes(completed.stderr)
+            output = stdout + (b"\n[stderr]\n" + stderr if stderr else b"")
+            exit_code = completed.returncode
+        except subprocess.TimeoutExpired as error:
+            stdout = as_bytes(error.stdout)
+            stderr = as_bytes(error.stderr)
+            output = stdout + (b"\n[stderr]\n" + stderr if stderr else b"")
+            timed_out = True
+        except OSError as error:
+            os_error = str(error)
+            output = os_error.encode("utf-8")
+        digest = hashlib.sha256(
+            (snapshot + "\0" + command).encode("utf-8")
+        ).hexdigest()[:16]
+        relative_path = Path("gate") / f"test-{digest}.log"
+        _atomic_write_bytes(self.run_dir / relative_path, output)
+        test = {
+            "command": command,
+            "status": "missing",
+            "exit_code": exit_code,
+            "evidence_path": relative_path.as_posix(),
+            "output_sha256": hashlib.sha256(output).hexdigest(),
+        }
+        reason = None
+        if timed_out:
+            test["status"] = "timeout"
+            reason = "complete test command timed out"
+        elif os_error is not None:
+            reason = f"complete test command unavailable: {os_error}"
+        elif exit_code in (127, 9009):
+            reason = f"complete test command unavailable (exit {exit_code})"
+        elif exit_code == 0:
+            test["status"] = "passed"
+        else:
+            test["status"] = "failed"
+            reason = f"complete test command failed with exit code {exit_code}"
+        return test, reason
+
+    @_transactional
+    def record_gate(self, snapshot, timeout=300):
+        """Run the complete preflight test command and finalize the gate."""
+        if not snapshot:
+            raise ValueError("final snapshot is required")
+        if not self._code_changed():
+            raise ValueError("Integration Gate requires changed code")
+        current = self._data.get("current_snapshot", self._data["original_snapshot"])
+        if snapshot != current:
+            raise ValueError(
+                "gate snapshot must match the latest recorded code snapshot"
+            )
+        reasons = []
+        base = self._data["original_base"]
+        changed_paths, diff_error = self._cumulative_changed_paths(snapshot)
+        if diff_error:
+            reasons.append(diff_error)
+            changed_paths = []
+        matching = [
+            report for report in self._data["reports"]
+            if report.get("phase") == "gate" and report.get("snapshot") == snapshot
+        ]
+        gate_report = matching[-1] if matching else None
+        reviewer = {
+            "name": None,
+            "pair": "Skeptic@Correctness",
+            "freshness": None,
+            "report_id": None,
+            "status": "missing",
+        }
+        confirmed_regressions = []
+        if gate_report is None:
+            reasons.append(
+                f"no Integration Gate reviewer report for snapshot {snapshot}"
+            )
+        else:
+            reviewer.update({
+                "name": gate_report["reviewer"],
+                "freshness": gate_report.get("freshness"),
+                "report_id": gate_report["id"],
+            })
+            if gate_report.get("status") != "complete":
+                reviewer["status"] = "incomplete"
+                reasons.append(
+                    "gate reviewer report incomplete: "
+                    f"{gate_report.get('incomplete_reason', 'unknown')} "
+                    f"({gate_report.get('error', '')})"
+                )
+            elif (
+                gate_report.get("axis") != "correctness"
+                or gate_report.get("lens") != "skeptic"
+            ):
+                reviewer["status"] = "invalid"
+                reasons.append("gate reviewer must be Skeptic@Correctness")
+            else:
+                reviewer["status"] = "complete"
+                observations = {
+                    item["id"]: item for item in self._data["observations"]
+                    if item.get("report_id") == gate_report["id"]
+                    and item.get("validity") == "valid"
+                }
+                all_observations = {
+                    item["id"]: item for item in self._data["observations"]
+                }
+                findings_by_observation = {}
+                for finding in self._data["findings"]:
+                    for observation_id in finding["observation_ids"]:
+                        findings_by_observation[observation_id] = finding
+                rulings = {
+                    (item["finding_id"], item["axis"]): item
+                    for item in self._data["rulings"]
+                }
+                for observation_id in gate_report.get("observation_ids", []):
+                    observation = observations.get(observation_id)
+                    if observation is None:
+                        continue
+                    finding = findings_by_observation.get(observation_id)
+                    if finding is None:
+                        reasons.append(
+                            f"gate observation {observation_id} is not associated "
+                            "with a Finding"
+                        )
+                        continue
+                    ruling = rulings.get((finding["id"], observation["axis"]))
+                    if ruling is None:
+                        reasons.append(
+                            f"gate finding {finding['id']} has no "
+                            f"{observation['axis']} ruling"
+                        )
+                        continue
+                    if ruling["verdict"] == "accepted":
+                        finding_observations = finding["observation_ids"]
+                        new_from_gate = bool(finding_observations) and all(
+                            all_observations.get(item, {}).get("phase") == "gate"
+                            for item in finding_observations
+                        )
+                        if new_from_gate:
+                            confirmed_regressions.append(finding["id"])
+                confirmed_regressions = sorted(set(confirmed_regressions))
+                for finding_id in confirmed_regressions:
+                    reasons.append(
+                        f"confirmed regression in gate finding {finding_id}"
+                    )
+
+        command = self._data.get("preflight_test_command")
+        if not command:
+            test = {
+                "command": None,
+                "status": "missing",
+                "exit_code": None,
+                "evidence_path": None,
+                "output_sha256": None,
+            }
+            reasons.append(
+                "no preflight-verified complete project test command recorded"
+            )
+        else:
+            test, test_reason = self._run_gate_tests(command, snapshot, timeout)
+            if test_reason:
+                reasons.append(test_reason)
+
+        active_findings = {
+            finding["id"]: finding for finding in self._data["findings"]
+            if finding.get("merged_into") is None
+        }
+        accepted_ids = sorted({
+            ruling["finding_id"] for ruling in self._data["rulings"]
+            if ruling["verdict"] == "accepted"
+            and ruling["finding_id"] in active_findings
+        })
+        resolution_map = {
+            item["finding_id"]: item for item in self._data["resolutions"]
+        }
+        resolutions = []
+        for finding_id in accepted_ids:
+            resolution = resolution_map.get(finding_id)
+            if resolution is None:
+                resolution_status = "MISSING"
+                reasons.append(
+                    f"accepted finding {finding_id} has no recorded Resolution"
+                )
+            else:
+                resolution_status = resolution["status"]
+            resolutions.append({
+                "finding_id": finding_id,
+                "status": resolution_status,
+            })
+
+        if test.get("status") == "failed" or confirmed_regressions:
+            status = "FAIL"
+        elif reasons:
+            status = "INCOMPLETE"
+        else:
+            status = "PASS"
+        result = {
+            "status": status,
+            "snapshot": snapshot,
+            "base": base,
+            "diff_command": f"git diff {base} {snapshot}",
+            "changed_paths": changed_paths,
+            "test": test,
+            "reviewer": reviewer,
+            "resolutions": resolutions,
+            "confirmed_regressions": confirmed_regressions,
+            "reasons": reasons,
+        }
+        self._data["gate_result"] = result
+        self._save()
+        return deepcopy(result)
 
     def export_json(self):
         """Return the stable machine-readable state used by later evaluation."""
@@ -656,8 +1096,12 @@ class RunState:
             item["finding_id"] for item in self._data["rulings"]
             if item["verdict"] == "deferred" and item["finding_id"] not in merged_ids
         }
+        round_reports = [
+            item for item in self._data["reports"]
+            if item.get("phase", "round") == "round"
+        ]
         incomplete_count = sum(
-            item["status"] == "incomplete" for item in self._data["reports"]
+            item["status"] == "incomplete" for item in round_reports
         )
         lines = [
             "# Cross-review report",
@@ -679,7 +1123,7 @@ class RunState:
             lines.extend([f"## {label}", ""])
             axis_rulings = [item for item in self._data["rulings"] if item["axis"] == axis]
             incomplete_reports = [
-                item for item in self._data["reports"]
+                item for item in round_reports
                 if item["axis"] == axis and item["status"] == "incomplete"
             ]
             if any(item["verdict"] == "accepted" for item in axis_rulings):
@@ -726,9 +1170,13 @@ class RunState:
                 lines.extend(["", "Observations:", ""])
                 for observation in axis_observations:
                     location = observation["location"]
+                    phase_label = (
+                        "gate" if observation.get("phase") == "gate"
+                        else f"round {observation['round']}"
+                    )
                     lines.append(
                         f"- {observation['id']} — {observation['reviewer']}, "
-                        f"round {observation['round']}, {observation['lens']}, "
+                        f"{phase_label}, {observation['lens']}, "
                         f"{observation['severity']}, {location['path']}:{location['line']}"
                     )
                     for evidence_line in observation["evidence"].splitlines():
@@ -744,7 +1192,8 @@ class RunState:
                 for observation in unassociated:
                     lines.append(f"- {observation['id']} — {observation['title']}")
                 lines.append("")
-        lines.extend(["Integration Gate: NOT RUN", ""])
+        lines.extend(self._gate_markdown_lines())
+        lines.append("")
         if self._data["mode"] == "review-fix" and self._data["authorizations"]:
             fixed_count = sum(
                 finding_id in accepted_ids
@@ -755,6 +1204,50 @@ class RunState:
         else:
             lines.append("REVIEW COMPLETE")
         return "\n".join(lines).rstrip() + "\n"
+
+    def _gate_markdown_lines(self):
+        gate = self._data.get("gate_result") or {"status": "NOT RUN"}
+        status = gate.get("status", "NOT RUN")
+        if status == "NOT RUN":
+            line = "Integration Gate: NOT RUN"
+            invalidated = gate.get("invalidated")
+            if invalidated:
+                line += (
+                    f" — invalidated ({invalidated.get('reason', 'later code change')}; "
+                    f"previous {invalidated.get('previous_status')})"
+                )
+            return [line]
+        lines = [f"Integration Gate: {status}"]
+        reviewer = gate.get("reviewer") or {}
+        if reviewer.get("freshness"):
+            lines.append(f"FRESHNESS: {reviewer['freshness']}")
+        if reviewer.get("name"):
+            lines.append(
+                f"Gate reviewer: {reviewer['name']} "
+                f"({reviewer.get('pair', 'Skeptic@Correctness')})"
+            )
+        if gate.get("diff_command"):
+            paths = len(gate.get("changed_paths", []))
+            lines.append(
+                f"Gate diff: {gate['diff_command']} ({paths} changed path(s))"
+            )
+        test = gate.get("test") or {}
+        if test.get("command"):
+            lines.append(
+                f"Gate test: {test['command']} — {test.get('status', 'missing')} "
+                f"(exit {test.get('exit_code')})"
+            )
+        else:
+            lines.append(f"Gate test: {test.get('status', 'missing')}")
+        resolutions = gate.get("resolutions") or []
+        if resolutions:
+            summary = ", ".join(
+                f"{item['finding_id']}={item['status']}" for item in resolutions
+            )
+            lines.append(f"Gate resolutions: {summary}")
+        for reason in gate.get("reasons", []):
+            lines.append(f"Gate reason: {reason}")
+        return lines
 
     @classmethod
     def load(cls, run_dir):
@@ -835,6 +1328,26 @@ def _parser():
     resolution.add_argument("--authorization", help="Fix Authorization ID for a non-OPEN resolution")
     resolution.add_argument("--changed-path", nargs="+", default=[])
 
+    preflight = run_command("preflight", "record the complete preflight-verified test command")
+    preflight.add_argument("--test-command", required=True)
+
+    gate_report = run_command("import-gate-report", "import the single Integration Gate reviewer report")
+    gate_report.add_argument("--reviewer", required=True)
+    gate_report.add_argument("--snapshot", required=True)
+    gate_report.add_argument("--freshness", choices=("FRESH", "REUSED"), required=True)
+    gate_report.add_argument("--report", required=True, help="file path, or - for stdin")
+
+    gate_incomplete = run_command("gate-incomplete", "record missing or timed-out gate reviewer evidence")
+    gate_incomplete.add_argument("--reviewer", required=True)
+    gate_incomplete.add_argument("--snapshot", required=True)
+    gate_incomplete.add_argument("--freshness", choices=("FRESH", "REUSED"), required=True)
+    gate_incomplete.add_argument("--kind", choices=("missing", "malformed", "timeout"), required=True)
+    gate_incomplete.add_argument("--reason", required=True)
+
+    gate = run_command("gate", "run the complete test command and finalize the Integration Gate")
+    gate.add_argument("--snapshot", required=True)
+    gate.add_argument("--test-timeout", type=float, default=300.0)
+
     export = run_command("export", "export stable JSON or axis-first Markdown")
     export.add_argument("--format", choices=("json", "markdown"), required=True)
     export.add_argument("--output", default="-", help="output path, or - for stdout")
@@ -886,6 +1399,18 @@ def main(argv=None):
             args.finding, args.status, args.evidence, args.snapshot,
             authorization_id=args.authorization, changed_paths=args.changed_path,
         )
+    elif args.command == "preflight":
+        result = state.record_preflight_test_command(args.test_command)
+    elif args.command == "import-gate-report":
+        result = state.import_gate_report(
+            args.reviewer, args.snapshot, args.freshness, _read_raw(args.report),
+        )
+    elif args.command == "gate-incomplete":
+        result = state.record_gate_incomplete(
+            args.reviewer, args.snapshot, args.freshness, args.kind, args.reason,
+        )
+    elif args.command == "gate":
+        result = state.record_gate(args.snapshot, timeout=args.test_timeout)
     elif args.command == "export":
         content = state.export_json() if args.format == "json" else state.export_markdown()
         if args.output == "-":
