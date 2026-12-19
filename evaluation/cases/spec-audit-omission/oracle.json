@@ -1,0 +1,13 @@
+{
+  "schema_version": 1,
+  "case_id": "spec-audit-omission",
+  "frozen": true,
+  "findings": [
+    {
+      "id": "spec-audit-omission-1",
+      "required_axes": ["correctness", "spec"],
+      "match": {"paths": ["refunds.py"], "terms_any": ["audit", "record"]},
+      "expected_fix": "Append the required audit record for every successful refund."
+    }
+  ]
+}

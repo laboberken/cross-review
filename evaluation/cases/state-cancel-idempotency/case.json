@@ -1,0 +1,10 @@
+{
+  "schema_version": 1,
+  "id": "state-cancel-idempotency",
+  "kind": "defective",
+  "title": "Repeated cancellation duplicates history",
+  "intent": "Simplify cancellation while keeping repeated transitions idempotent.",
+  "topics": ["state transitions"],
+  "allowed_inputs": ["lifecycle.py"],
+  "validation": ["{python}", "validate.py"]
+}

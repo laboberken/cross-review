@@ -19,12 +19,14 @@ as input.
 
 **Fix.**
 
-- One directory per round:
-  `<git-dir>/cross-review/round-<N>/<axis>-<lens>.md`.
+- One run directory, one directory per round inside it:
+  `<git-dir>/cross-review/runs/<run-id>/round-<N>/<axis>-<lens>.md`.
 - In the packet: *"Do not read any other file under `<ROUNDS_DIR>/` — files
   there belong to other rounds or other reviewers and are not part of your
   input."*
 - Name the one previous file the reviewer may read, explicitly.
+- Older unscoped `<git-dir>/cross-review/round-<N>/` layout is legacy and not
+  used for new runs.
 
 **Rule of thumb.** If a reviewer takes more than a few minutes and has not
 written anything, check what it has been reading before it finishes.
@@ -42,12 +44,17 @@ nothing was sent.
 `references/agents.md` records for that agent — the panel and the keys that
 clear it differ per agent.
 
-The grant persists, so re-dispatch and the task goes through:
+The grant persists, so re-dispatch and the task goes through. This is the only
+process-cleanup exception: the launch never delivered its task
+(`first_message.sent: false`), so discard it and relaunch:
 
 ```sh
 hc kill <terminal>; hc rm <terminal>
 hc run --bg --json ... reviewer "<PACKET>"     # sent must be true
 ```
+
+Never kill/rm a reviewer that received a task or wrote a report; leave those for
+the user to close.
 
 ## The wait returned early for an unrelated reason
 
@@ -231,11 +238,13 @@ Or read the raw text and pull only the segment you need.
 **Symptom.** `git status` shows source files changed by the reviewer.
 
 **Cause.** The read-only rule in the reviewer template is an instruction, not
-a sandbox. `--allowedTools` with a broad `Write` permits it.
+a sandbox. A Claude Code `--allowedTools` rule with a broad `Write` does not
+scope file writes, because the CLI ignores `Write(...)` allow-rules.
 
 **Fix.** Check `git status` after every round and treat any source change as a
-contract breach. The shipped template scopes `Write` to the findings directory;
-if that scope ever fails to hold, narrow the allow-list further.
+contract breach. The shipped template scopes `Edit(.git/cross-review/**)` to
+the findings directory; if that scope ever fails to hold, narrow the allow-list
+further.
 
 ## The reviewer ran the tests and left `__pycache__`
 

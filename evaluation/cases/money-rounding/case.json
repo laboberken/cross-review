@@ -1,0 +1,10 @@
+{
+  "schema_version": 1,
+  "id": "money-rounding",
+  "kind": "defective",
+  "title": "Refund rounding regresses from ceiling to nearest",
+  "intent": "Simplify refund rounding while preserving the money specification.",
+  "topics": ["money"],
+  "allowed_inputs": ["billing.py", "spec.md"],
+  "validation": ["{python}", "validate.py"]
+}

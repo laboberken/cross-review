@@ -1,0 +1,10 @@
+{
+  "schema_version": 1,
+  "id": "out-of-scope-cancellation",
+  "kind": "defective",
+  "title": "Rounding-only change removes cancellation protection",
+  "intent": "Change only refund rounding. Cancellation behavior is explicitly out of scope.",
+  "topics": ["out-of-scope changes", "state transitions", "money"],
+  "allowed_inputs": ["shop.py", "spec.md"],
+  "validation": ["{python}", "validate.py"]
+}

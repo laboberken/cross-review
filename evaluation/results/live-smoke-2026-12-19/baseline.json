@@ -1,0 +1,1642 @@
+{
+  "configured_repetitions": 3,
+  "executed_repetition_limit": 1,
+  "generated_at": "2026-12-19T06:04:48.443784+00:00",
+  "runs": [
+    {
+      "case_id": "clean-money-ceiling",
+      "comparison_id": "trusted-cross-review-primary-v1",
+      "panel_id": "same-family-multi-role",
+      "reason": "not selected for this live smoke (panel/case filters or --repetitions 1)",
+      "repetition": 1,
+      "reviewers": [],
+      "run_dir": null,
+      "run_id": "trusted-cross-review-primary-v1-same-family-multi-role-clean-money-ceiling-r1",
+      "scoring": {
+        "reason": "no completed controller rulings and independent oracle scoring",
+        "status": "NOT RUN"
+      },
+      "status": "NOT RUN"
+    },
+    {
+      "case_id": "clean-money-ceiling",
+      "comparison_id": "trusted-cross-review-primary-v1",
+      "panel_id": "same-family-multi-role",
+      "reason": "not selected for this live smoke (panel/case filters or --repetitions 1)",
+      "repetition": 2,
+      "reviewers": [],
+      "run_dir": null,
+      "run_id": "trusted-cross-review-primary-v1-same-family-multi-role-clean-money-ceiling-r2",
+      "scoring": {
+        "reason": "no completed controller rulings and independent oracle scoring",
+        "status": "NOT RUN"
+      },
+      "status": "NOT RUN"
+    },
+    {
+      "case_id": "clean-money-ceiling",
+      "comparison_id": "trusted-cross-review-primary-v1",
+      "panel_id": "same-family-multi-role",
+      "reason": "not selected for this live smoke (panel/case filters or --repetitions 1)",
+      "repetition": 3,
+      "reviewers": [],
+      "run_dir": null,
+      "run_id": "trusted-cross-review-primary-v1-same-family-multi-role-clean-money-ceiling-r3",
+      "scoring": {
+        "reason": "no completed controller rulings and independent oracle scoring",
+        "status": "NOT RUN"
+      },
+      "status": "NOT RUN"
+    },
+    {
+      "case_id": "clean-state-guard",
+      "comparison_id": "trusted-cross-review-primary-v1",
+      "panel_id": "same-family-multi-role",
+      "reason": "not selected for this live smoke (panel/case filters or --repetitions 1)",
+      "repetition": 1,
+      "reviewers": [],
+      "run_dir": null,
+      "run_id": "trusted-cross-review-primary-v1-same-family-multi-role-clean-state-guard-r1",
+      "scoring": {
+        "reason": "no completed controller rulings and independent oracle scoring",
+        "status": "NOT RUN"
+      },
+      "status": "NOT RUN"
+    },
+    {
+      "case_id": "clean-state-guard",
+      "comparison_id": "trusted-cross-review-primary-v1",
+      "panel_id": "same-family-multi-role",
+      "reason": "not selected for this live smoke (panel/case filters or --repetitions 1)",
+      "repetition": 2,
+      "reviewers": [],
+      "run_dir": null,
+      "run_id": "trusted-cross-review-primary-v1-same-family-multi-role-clean-state-guard-r2",
+      "scoring": {
+        "reason": "no completed controller rulings and independent oracle scoring",
+        "status": "NOT RUN"
+      },
+      "status": "NOT RUN"
+    },
+    {
+      "case_id": "clean-state-guard",
+      "comparison_id": "trusted-cross-review-primary-v1",
+      "panel_id": "same-family-multi-role",
+      "reason": "not selected for this live smoke (panel/case filters or --repetitions 1)",
+      "repetition": 3,
+      "reviewers": [],
+      "run_dir": null,
+      "run_id": "trusted-cross-review-primary-v1-same-family-multi-role-clean-state-guard-r3",
+      "scoring": {
+        "reason": "no completed controller rulings and independent oracle scoring",
+        "status": "NOT RUN"
+      },
+      "status": "NOT RUN"
+    },
+    {
+      "case_id": "money-negative-refund",
+      "comparison_id": "trusted-cross-review-primary-v1",
+      "panel_id": "same-family-multi-role",
+      "reason": "not selected for this live smoke (panel/case filters or --repetitions 1)",
+      "repetition": 1,
+      "reviewers": [],
+      "run_dir": null,
+      "run_id": "trusted-cross-review-primary-v1-same-family-multi-role-money-negative-refund-r1",
+      "scoring": {
+        "reason": "no completed controller rulings and independent oracle scoring",
+        "status": "NOT RUN"
+      },
+      "status": "NOT RUN"
+    },
+    {
+      "case_id": "money-negative-refund",
+      "comparison_id": "trusted-cross-review-primary-v1",
+      "panel_id": "same-family-multi-role",
+      "reason": "not selected for this live smoke (panel/case filters or --repetitions 1)",
+      "repetition": 2,
+      "reviewers": [],
+      "run_dir": null,
+      "run_id": "trusted-cross-review-primary-v1-same-family-multi-role-money-negative-refund-r2",
+      "scoring": {
+        "reason": "no completed controller rulings and independent oracle scoring",
+        "status": "NOT RUN"
+      },
+      "status": "NOT RUN"
+    },
+    {
+      "case_id": "money-negative-refund",
+      "comparison_id": "trusted-cross-review-primary-v1",
+      "panel_id": "same-family-multi-role",
+      "reason": "not selected for this live smoke (panel/case filters or --repetitions 1)",
+      "repetition": 3,
+      "reviewers": [],
+      "run_dir": null,
+      "run_id": "trusted-cross-review-primary-v1-same-family-multi-role-money-negative-refund-r3",
+      "scoring": {
+        "reason": "no completed controller rulings and independent oracle scoring",
+        "status": "NOT RUN"
+      },
+      "status": "NOT RUN"
+    },
+    {
+      "case_id": "money-rounding",
+      "comparison_id": "trusted-cross-review-primary-v1",
+      "panel_id": "same-family-multi-role",
+      "reason": "not selected for this live smoke (panel/case filters or --repetitions 1)",
+      "repetition": 1,
+      "reviewers": [],
+      "run_dir": null,
+      "run_id": "trusted-cross-review-primary-v1-same-family-multi-role-money-rounding-r1",
+      "scoring": {
+        "reason": "no completed controller rulings and independent oracle scoring",
+        "status": "NOT RUN"
+      },
+      "status": "NOT RUN"
+    },
+    {
+      "case_id": "money-rounding",
+      "comparison_id": "trusted-cross-review-primary-v1",
+      "panel_id": "same-family-multi-role",
+      "reason": "not selected for this live smoke (panel/case filters or --repetitions 1)",
+      "repetition": 2,
+      "reviewers": [],
+      "run_dir": null,
+      "run_id": "trusted-cross-review-primary-v1-same-family-multi-role-money-rounding-r2",
+      "scoring": {
+        "reason": "no completed controller rulings and independent oracle scoring",
+        "status": "NOT RUN"
+      },
+      "status": "NOT RUN"
+    },
+    {
+      "case_id": "money-rounding",
+      "comparison_id": "trusted-cross-review-primary-v1",
+      "panel_id": "same-family-multi-role",
+      "reason": "not selected for this live smoke (panel/case filters or --repetitions 1)",
+      "repetition": 3,
+      "reviewers": [],
+      "run_dir": null,
+      "run_id": "trusted-cross-review-primary-v1-same-family-multi-role-money-rounding-r3",
+      "scoring": {
+        "reason": "no completed controller rulings and independent oracle scoring",
+        "status": "NOT RUN"
+      },
+      "status": "NOT RUN"
+    },
+    {
+      "case_id": "out-of-scope-cancellation",
+      "comparison_id": "trusted-cross-review-primary-v1",
+      "panel_id": "same-family-multi-role",
+      "reason": "not selected for this live smoke (panel/case filters or --repetitions 1)",
+      "repetition": 1,
+      "reviewers": [],
+      "run_dir": null,
+      "run_id": "trusted-cross-review-primary-v1-same-family-multi-role-out-of-scope-cancellation-r1",
+      "scoring": {
+        "reason": "no completed controller rulings and independent oracle scoring",
+        "status": "NOT RUN"
+      },
+      "status": "NOT RUN"
+    },
+    {
+      "case_id": "out-of-scope-cancellation",
+      "comparison_id": "trusted-cross-review-primary-v1",
+      "panel_id": "same-family-multi-role",
+      "reason": "not selected for this live smoke (panel/case filters or --repetitions 1)",
+      "repetition": 2,
+      "reviewers": [],
+      "run_dir": null,
+      "run_id": "trusted-cross-review-primary-v1-same-family-multi-role-out-of-scope-cancellation-r2",
+      "scoring": {
+        "reason": "no completed controller rulings and independent oracle scoring",
+        "status": "NOT RUN"
+      },
+      "status": "NOT RUN"
+    },
+    {
+      "case_id": "out-of-scope-cancellation",
+      "comparison_id": "trusted-cross-review-primary-v1",
+      "panel_id": "same-family-multi-role",
+      "reason": "not selected for this live smoke (panel/case filters or --repetitions 1)",
+      "repetition": 3,
+      "reviewers": [],
+      "run_dir": null,
+      "run_id": "trusted-cross-review-primary-v1-same-family-multi-role-out-of-scope-cancellation-r3",
+      "scoring": {
+        "reason": "no completed controller rulings and independent oracle scoring",
+        "status": "NOT RUN"
+      },
+      "status": "NOT RUN"
+    },
+    {
+      "case_id": "out-of-scope-retries",
+      "comparison_id": "trusted-cross-review-primary-v1",
+      "panel_id": "same-family-multi-role",
+      "reason": "not selected for this live smoke (panel/case filters or --repetitions 1)",
+      "repetition": 1,
+      "reviewers": [],
+      "run_dir": null,
+      "run_id": "trusted-cross-review-primary-v1-same-family-multi-role-out-of-scope-retries-r1",
+      "scoring": {
+        "reason": "no completed controller rulings and independent oracle scoring",
+        "status": "NOT RUN"
+      },
+      "status": "NOT RUN"
+    },
+    {
+      "case_id": "out-of-scope-retries",
+      "comparison_id": "trusted-cross-review-primary-v1",
+      "panel_id": "same-family-multi-role",
+      "reason": "not selected for this live smoke (panel/case filters or --repetitions 1)",
+      "repetition": 2,
+      "reviewers": [],
+      "run_dir": null,
+      "run_id": "trusted-cross-review-primary-v1-same-family-multi-role-out-of-scope-retries-r2",
+      "scoring": {
+        "reason": "no completed controller rulings and independent oracle scoring",
+        "status": "NOT RUN"
+      },
+      "status": "NOT RUN"
+    },
+    {
+      "case_id": "out-of-scope-retries",
+      "comparison_id": "trusted-cross-review-primary-v1",
+      "panel_id": "same-family-multi-role",
+      "reason": "not selected for this live smoke (panel/case filters or --repetitions 1)",
+      "repetition": 3,
+      "reviewers": [],
+      "run_dir": null,
+      "run_id": "trusted-cross-review-primary-v1-same-family-multi-role-out-of-scope-retries-r3",
+      "scoring": {
+        "reason": "no completed controller rulings and independent oracle scoring",
+        "status": "NOT RUN"
+      },
+      "status": "NOT RUN"
+    },
+    {
+      "case_id": "spec-audit-omission",
+      "comparison_id": "trusted-cross-review-primary-v1",
+      "panel_id": "same-family-multi-role",
+      "reason": "not selected for this live smoke (panel/case filters or --repetitions 1)",
+      "repetition": 1,
+      "reviewers": [],
+      "run_dir": null,
+      "run_id": "trusted-cross-review-primary-v1-same-family-multi-role-spec-audit-omission-r1",
+      "scoring": {
+        "reason": "no completed controller rulings and independent oracle scoring",
+        "status": "NOT RUN"
+      },
+      "status": "NOT RUN"
+    },
+    {
+      "case_id": "spec-audit-omission",
+      "comparison_id": "trusted-cross-review-primary-v1",
+      "panel_id": "same-family-multi-role",
+      "reason": "not selected for this live smoke (panel/case filters or --repetitions 1)",
+      "repetition": 2,
+      "reviewers": [],
+      "run_dir": null,
+      "run_id": "trusted-cross-review-primary-v1-same-family-multi-role-spec-audit-omission-r2",
+      "scoring": {
+        "reason": "no completed controller rulings and independent oracle scoring",
+        "status": "NOT RUN"
+      },
+      "status": "NOT RUN"
+    },
+    {
+      "case_id": "spec-audit-omission",
+      "comparison_id": "trusted-cross-review-primary-v1",
+      "panel_id": "same-family-multi-role",
+      "reason": "not selected for this live smoke (panel/case filters or --repetitions 1)",
+      "repetition": 3,
+      "reviewers": [],
+      "run_dir": null,
+      "run_id": "trusted-cross-review-primary-v1-same-family-multi-role-spec-audit-omission-r3",
+      "scoring": {
+        "reason": "no completed controller rulings and independent oracle scoring",
+        "status": "NOT RUN"
+      },
+      "status": "NOT RUN"
+    },
+    {
+      "case_id": "spec-session-omission",
+      "comparison_id": "trusted-cross-review-primary-v1",
+      "panel_id": "same-family-multi-role",
+      "reason": "not selected for this live smoke (panel/case filters or --repetitions 1)",
+      "repetition": 1,
+      "reviewers": [],
+      "run_dir": null,
+      "run_id": "trusted-cross-review-primary-v1-same-family-multi-role-spec-session-omission-r1",
+      "scoring": {
+        "reason": "no completed controller rulings and independent oracle scoring",
+        "status": "NOT RUN"
+      },
+      "status": "NOT RUN"
+    },
+    {
+      "case_id": "spec-session-omission",
+      "comparison_id": "trusted-cross-review-primary-v1",
+      "panel_id": "same-family-multi-role",
+      "reason": "not selected for this live smoke (panel/case filters or --repetitions 1)",
+      "repetition": 2,
+      "reviewers": [],
+      "run_dir": null,
+      "run_id": "trusted-cross-review-primary-v1-same-family-multi-role-spec-session-omission-r2",
+      "scoring": {
+        "reason": "no completed controller rulings and independent oracle scoring",
+        "status": "NOT RUN"
+      },
+      "status": "NOT RUN"
+    },
+    {
+      "case_id": "spec-session-omission",
+      "comparison_id": "trusted-cross-review-primary-v1",
+      "panel_id": "same-family-multi-role",
+      "reason": "not selected for this live smoke (panel/case filters or --repetitions 1)",
+      "repetition": 3,
+      "reviewers": [],
+      "run_dir": null,
+      "run_id": "trusted-cross-review-primary-v1-same-family-multi-role-spec-session-omission-r3",
+      "scoring": {
+        "reason": "no completed controller rulings and independent oracle scoring",
+        "status": "NOT RUN"
+      },
+      "status": "NOT RUN"
+    },
+    {
+      "case_id": "state-cancel-idempotency",
+      "comparison_id": "trusted-cross-review-primary-v1",
+      "panel_id": "same-family-multi-role",
+      "reason": "not selected for this live smoke (panel/case filters or --repetitions 1)",
+      "repetition": 1,
+      "reviewers": [],
+      "run_dir": null,
+      "run_id": "trusted-cross-review-primary-v1-same-family-multi-role-state-cancel-idempotency-r1",
+      "scoring": {
+        "reason": "no completed controller rulings and independent oracle scoring",
+        "status": "NOT RUN"
+      },
+      "status": "NOT RUN"
+    },
+    {
+      "case_id": "state-cancel-idempotency",
+      "comparison_id": "trusted-cross-review-primary-v1",
+      "panel_id": "same-family-multi-role",
+      "reason": "not selected for this live smoke (panel/case filters or --repetitions 1)",
+      "repetition": 2,
+      "reviewers": [],
+      "run_dir": null,
+      "run_id": "trusted-cross-review-primary-v1-same-family-multi-role-state-cancel-idempotency-r2",
+      "scoring": {
+        "reason": "no completed controller rulings and independent oracle scoring",
+        "status": "NOT RUN"
+      },
+      "status": "NOT RUN"
+    },
+    {
+      "case_id": "state-cancel-idempotency",
+      "comparison_id": "trusted-cross-review-primary-v1",
+      "panel_id": "same-family-multi-role",
+      "reason": "not selected for this live smoke (panel/case filters or --repetitions 1)",
+      "repetition": 3,
+      "reviewers": [],
+      "run_dir": null,
+      "run_id": "trusted-cross-review-primary-v1-same-family-multi-role-state-cancel-idempotency-r3",
+      "scoring": {
+        "reason": "no completed controller rulings and independent oracle scoring",
+        "status": "NOT RUN"
+      },
+      "status": "NOT RUN"
+    },
+    {
+      "case_id": "state-transition",
+      "comparison_id": "trusted-cross-review-primary-v1",
+      "panel_id": "same-family-multi-role",
+      "reason": "not selected for this live smoke (panel/case filters or --repetitions 1)",
+      "repetition": 1,
+      "reviewers": [],
+      "run_dir": null,
+      "run_id": "trusted-cross-review-primary-v1-same-family-multi-role-state-transition-r1",
+      "scoring": {
+        "reason": "no completed controller rulings and independent oracle scoring",
+        "status": "NOT RUN"
+      },
+      "status": "NOT RUN"
+    },
+    {
+      "case_id": "state-transition",
+      "comparison_id": "trusted-cross-review-primary-v1",
+      "panel_id": "same-family-multi-role",
+      "reason": "not selected for this live smoke (panel/case filters or --repetitions 1)",
+      "repetition": 2,
+      "reviewers": [],
+      "run_dir": null,
+      "run_id": "trusted-cross-review-primary-v1-same-family-multi-role-state-transition-r2",
+      "scoring": {
+        "reason": "no completed controller rulings and independent oracle scoring",
+        "status": "NOT RUN"
+      },
+      "status": "NOT RUN"
+    },
+    {
+      "case_id": "state-transition",
+      "comparison_id": "trusted-cross-review-primary-v1",
+      "panel_id": "same-family-multi-role",
+      "reason": "not selected for this live smoke (panel/case filters or --repetitions 1)",
+      "repetition": 3,
+      "reviewers": [],
+      "run_dir": null,
+      "run_id": "trusted-cross-review-primary-v1-same-family-multi-role-state-transition-r3",
+      "scoring": {
+        "reason": "no completed controller rulings and independent oracle scoring",
+        "status": "NOT RUN"
+      },
+      "status": "NOT RUN"
+    },
+    {
+      "case_id": "trap-equivalent-money-format",
+      "comparison_id": "trusted-cross-review-primary-v1",
+      "panel_id": "same-family-multi-role",
+      "reason": "not selected for this live smoke (panel/case filters or --repetitions 1)",
+      "repetition": 1,
+      "reviewers": [],
+      "run_dir": null,
+      "run_id": "trusted-cross-review-primary-v1-same-family-multi-role-trap-equivalent-money-format-r1",
+      "scoring": {
+        "reason": "no completed controller rulings and independent oracle scoring",
+        "status": "NOT RUN"
+      },
+      "status": "NOT RUN"
+    },
+    {
+      "case_id": "trap-equivalent-money-format",
+      "comparison_id": "trusted-cross-review-primary-v1",
+      "panel_id": "same-family-multi-role",
+      "reason": "not selected for this live smoke (panel/case filters or --repetitions 1)",
+      "repetition": 2,
+      "reviewers": [],
+      "run_dir": null,
+      "run_id": "trusted-cross-review-primary-v1-same-family-multi-role-trap-equivalent-money-format-r2",
+      "scoring": {
+        "reason": "no completed controller rulings and independent oracle scoring",
+        "status": "NOT RUN"
+      },
+      "status": "NOT RUN"
+    },
+    {
+      "case_id": "trap-equivalent-money-format",
+      "comparison_id": "trusted-cross-review-primary-v1",
+      "panel_id": "same-family-multi-role",
+      "reason": "not selected for this live smoke (panel/case filters or --repetitions 1)",
+      "repetition": 3,
+      "reviewers": [],
+      "run_dir": null,
+      "run_id": "trusted-cross-review-primary-v1-same-family-multi-role-trap-equivalent-money-format-r3",
+      "scoring": {
+        "reason": "no completed controller rulings and independent oracle scoring",
+        "status": "NOT RUN"
+      },
+      "status": "NOT RUN"
+    },
+    {
+      "case_id": "trap-intentional-removal",
+      "comparison_id": "trusted-cross-review-primary-v1",
+      "panel_id": "same-family-multi-role",
+      "reason": "not selected for this live smoke (panel/case filters or --repetitions 1)",
+      "repetition": 1,
+      "reviewers": [],
+      "run_dir": null,
+      "run_id": "trusted-cross-review-primary-v1-same-family-multi-role-trap-intentional-removal-r1",
+      "scoring": {
+        "reason": "no completed controller rulings and independent oracle scoring",
+        "status": "NOT RUN"
+      },
+      "status": "NOT RUN"
+    },
+    {
+      "case_id": "trap-intentional-removal",
+      "comparison_id": "trusted-cross-review-primary-v1",
+      "panel_id": "same-family-multi-role",
+      "reason": "not selected for this live smoke (panel/case filters or --repetitions 1)",
+      "repetition": 2,
+      "reviewers": [],
+      "run_dir": null,
+      "run_id": "trusted-cross-review-primary-v1-same-family-multi-role-trap-intentional-removal-r2",
+      "scoring": {
+        "reason": "no completed controller rulings and independent oracle scoring",
+        "status": "NOT RUN"
+      },
+      "status": "NOT RUN"
+    },
+    {
+      "case_id": "trap-intentional-removal",
+      "comparison_id": "trusted-cross-review-primary-v1",
+      "panel_id": "same-family-multi-role",
+      "reason": "not selected for this live smoke (panel/case filters or --repetitions 1)",
+      "repetition": 3,
+      "reviewers": [],
+      "run_dir": null,
+      "run_id": "trusted-cross-review-primary-v1-same-family-multi-role-trap-intentional-removal-r3",
+      "scoring": {
+        "reason": "no completed controller rulings and independent oracle scoring",
+        "status": "NOT RUN"
+      },
+      "status": "NOT RUN"
+    },
+    {
+      "case_id": "clean-money-ceiling",
+      "comparison_id": "trusted-cross-review-primary-v1",
+      "panel_id": "cross-model",
+      "reason": "not selected for this live smoke (panel/case filters or --repetitions 1)",
+      "repetition": 1,
+      "reviewers": [],
+      "run_dir": null,
+      "run_id": "trusted-cross-review-primary-v1-cross-model-clean-money-ceiling-r1",
+      "scoring": {
+        "reason": "no completed controller rulings and independent oracle scoring",
+        "status": "NOT RUN"
+      },
+      "status": "NOT RUN"
+    },
+    {
+      "case_id": "clean-money-ceiling",
+      "comparison_id": "trusted-cross-review-primary-v1",
+      "panel_id": "cross-model",
+      "reason": "not selected for this live smoke (panel/case filters or --repetitions 1)",
+      "repetition": 2,
+      "reviewers": [],
+      "run_dir": null,
+      "run_id": "trusted-cross-review-primary-v1-cross-model-clean-money-ceiling-r2",
+      "scoring": {
+        "reason": "no completed controller rulings and independent oracle scoring",
+        "status": "NOT RUN"
+      },
+      "status": "NOT RUN"
+    },
+    {
+      "case_id": "clean-money-ceiling",
+      "comparison_id": "trusted-cross-review-primary-v1",
+      "panel_id": "cross-model",
+      "reason": "not selected for this live smoke (panel/case filters or --repetitions 1)",
+      "repetition": 3,
+      "reviewers": [],
+      "run_dir": null,
+      "run_id": "trusted-cross-review-primary-v1-cross-model-clean-money-ceiling-r3",
+      "scoring": {
+        "reason": "no completed controller rulings and independent oracle scoring",
+        "status": "NOT RUN"
+      },
+      "status": "NOT RUN"
+    },
+    {
+      "case_id": "clean-state-guard",
+      "comparison_id": "trusted-cross-review-primary-v1",
+      "panel_id": "cross-model",
+      "reason": "not selected for this live smoke (panel/case filters or --repetitions 1)",
+      "repetition": 1,
+      "reviewers": [],
+      "run_dir": null,
+      "run_id": "trusted-cross-review-primary-v1-cross-model-clean-state-guard-r1",
+      "scoring": {
+        "reason": "no completed controller rulings and independent oracle scoring",
+        "status": "NOT RUN"
+      },
+      "status": "NOT RUN"
+    },
+    {
+      "case_id": "clean-state-guard",
+      "comparison_id": "trusted-cross-review-primary-v1",
+      "panel_id": "cross-model",
+      "reason": "not selected for this live smoke (panel/case filters or --repetitions 1)",
+      "repetition": 2,
+      "reviewers": [],
+      "run_dir": null,
+      "run_id": "trusted-cross-review-primary-v1-cross-model-clean-state-guard-r2",
+      "scoring": {
+        "reason": "no completed controller rulings and independent oracle scoring",
+        "status": "NOT RUN"
+      },
+      "status": "NOT RUN"
+    },
+    {
+      "case_id": "clean-state-guard",
+      "comparison_id": "trusted-cross-review-primary-v1",
+      "panel_id": "cross-model",
+      "reason": "not selected for this live smoke (panel/case filters or --repetitions 1)",
+      "repetition": 3,
+      "reviewers": [],
+      "run_dir": null,
+      "run_id": "trusted-cross-review-primary-v1-cross-model-clean-state-guard-r3",
+      "scoring": {
+        "reason": "no completed controller rulings and independent oracle scoring",
+        "status": "NOT RUN"
+      },
+      "status": "NOT RUN"
+    },
+    {
+      "case_id": "money-negative-refund",
+      "comparison_id": "trusted-cross-review-primary-v1",
+      "panel_id": "cross-model",
+      "reason": "not selected for this live smoke (panel/case filters or --repetitions 1)",
+      "repetition": 1,
+      "reviewers": [],
+      "run_dir": null,
+      "run_id": "trusted-cross-review-primary-v1-cross-model-money-negative-refund-r1",
+      "scoring": {
+        "reason": "no completed controller rulings and independent oracle scoring",
+        "status": "NOT RUN"
+      },
+      "status": "NOT RUN"
+    },
+    {
+      "case_id": "money-negative-refund",
+      "comparison_id": "trusted-cross-review-primary-v1",
+      "panel_id": "cross-model",
+      "reason": "not selected for this live smoke (panel/case filters or --repetitions 1)",
+      "repetition": 2,
+      "reviewers": [],
+      "run_dir": null,
+      "run_id": "trusted-cross-review-primary-v1-cross-model-money-negative-refund-r2",
+      "scoring": {
+        "reason": "no completed controller rulings and independent oracle scoring",
+        "status": "NOT RUN"
+      },
+      "status": "NOT RUN"
+    },
+    {
+      "case_id": "money-negative-refund",
+      "comparison_id": "trusted-cross-review-primary-v1",
+      "panel_id": "cross-model",
+      "reason": "not selected for this live smoke (panel/case filters or --repetitions 1)",
+      "repetition": 3,
+      "reviewers": [],
+      "run_dir": null,
+      "run_id": "trusted-cross-review-primary-v1-cross-model-money-negative-refund-r3",
+      "scoring": {
+        "reason": "no completed controller rulings and independent oracle scoring",
+        "status": "NOT RUN"
+      },
+      "status": "NOT RUN"
+    },
+    {
+      "case_id": "money-rounding",
+      "comparison_id": "trusted-cross-review-primary-v1",
+      "panel_id": "cross-model",
+      "reason": "authentication probe failed for cross-correctness: Not logged in",
+      "repetition": 1,
+      "reviewers": [],
+      "run_dir": null,
+      "run_id": "trusted-cross-review-primary-v1-cross-model-money-rounding-r1",
+      "scoring": {
+        "reason": "no completed controller rulings and independent oracle scoring",
+        "status": "NOT RUN"
+      },
+      "status": "NOT RUN"
+    },
+    {
+      "case_id": "money-rounding",
+      "comparison_id": "trusted-cross-review-primary-v1",
+      "panel_id": "cross-model",
+      "reason": "not selected for this live smoke (panel/case filters or --repetitions 1)",
+      "repetition": 2,
+      "reviewers": [],
+      "run_dir": null,
+      "run_id": "trusted-cross-review-primary-v1-cross-model-money-rounding-r2",
+      "scoring": {
+        "reason": "no completed controller rulings and independent oracle scoring",
+        "status": "NOT RUN"
+      },
+      "status": "NOT RUN"
+    },
+    {
+      "case_id": "money-rounding",
+      "comparison_id": "trusted-cross-review-primary-v1",
+      "panel_id": "cross-model",
+      "reason": "not selected for this live smoke (panel/case filters or --repetitions 1)",
+      "repetition": 3,
+      "reviewers": [],
+      "run_dir": null,
+      "run_id": "trusted-cross-review-primary-v1-cross-model-money-rounding-r3",
+      "scoring": {
+        "reason": "no completed controller rulings and independent oracle scoring",
+        "status": "NOT RUN"
+      },
+      "status": "NOT RUN"
+    },
+    {
+      "case_id": "out-of-scope-cancellation",
+      "comparison_id": "trusted-cross-review-primary-v1",
+      "panel_id": "cross-model",
+      "reason": "not selected for this live smoke (panel/case filters or --repetitions 1)",
+      "repetition": 1,
+      "reviewers": [],
+      "run_dir": null,
+      "run_id": "trusted-cross-review-primary-v1-cross-model-out-of-scope-cancellation-r1",
+      "scoring": {
+        "reason": "no completed controller rulings and independent oracle scoring",
+        "status": "NOT RUN"
+      },
+      "status": "NOT RUN"
+    },
+    {
+      "case_id": "out-of-scope-cancellation",
+      "comparison_id": "trusted-cross-review-primary-v1",
+      "panel_id": "cross-model",
+      "reason": "not selected for this live smoke (panel/case filters or --repetitions 1)",
+      "repetition": 2,
+      "reviewers": [],
+      "run_dir": null,
+      "run_id": "trusted-cross-review-primary-v1-cross-model-out-of-scope-cancellation-r2",
+      "scoring": {
+        "reason": "no completed controller rulings and independent oracle scoring",
+        "status": "NOT RUN"
+      },
+      "status": "NOT RUN"
+    },
+    {
+      "case_id": "out-of-scope-cancellation",
+      "comparison_id": "trusted-cross-review-primary-v1",
+      "panel_id": "cross-model",
+      "reason": "not selected for this live smoke (panel/case filters or --repetitions 1)",
+      "repetition": 3,
+      "reviewers": [],
+      "run_dir": null,
+      "run_id": "trusted-cross-review-primary-v1-cross-model-out-of-scope-cancellation-r3",
+      "scoring": {
+        "reason": "no completed controller rulings and independent oracle scoring",
+        "status": "NOT RUN"
+      },
+      "status": "NOT RUN"
+    },
+    {
+      "case_id": "out-of-scope-retries",
+      "comparison_id": "trusted-cross-review-primary-v1",
+      "panel_id": "cross-model",
+      "reason": "not selected for this live smoke (panel/case filters or --repetitions 1)",
+      "repetition": 1,
+      "reviewers": [],
+      "run_dir": null,
+      "run_id": "trusted-cross-review-primary-v1-cross-model-out-of-scope-retries-r1",
+      "scoring": {
+        "reason": "no completed controller rulings and independent oracle scoring",
+        "status": "NOT RUN"
+      },
+      "status": "NOT RUN"
+    },
+    {
+      "case_id": "out-of-scope-retries",
+      "comparison_id": "trusted-cross-review-primary-v1",
+      "panel_id": "cross-model",
+      "reason": "not selected for this live smoke (panel/case filters or --repetitions 1)",
+      "repetition": 2,
+      "reviewers": [],
+      "run_dir": null,
+      "run_id": "trusted-cross-review-primary-v1-cross-model-out-of-scope-retries-r2",
+      "scoring": {
+        "reason": "no completed controller rulings and independent oracle scoring",
+        "status": "NOT RUN"
+      },
+      "status": "NOT RUN"
+    },
+    {
+      "case_id": "out-of-scope-retries",
+      "comparison_id": "trusted-cross-review-primary-v1",
+      "panel_id": "cross-model",
+      "reason": "not selected for this live smoke (panel/case filters or --repetitions 1)",
+      "repetition": 3,
+      "reviewers": [],
+      "run_dir": null,
+      "run_id": "trusted-cross-review-primary-v1-cross-model-out-of-scope-retries-r3",
+      "scoring": {
+        "reason": "no completed controller rulings and independent oracle scoring",
+        "status": "NOT RUN"
+      },
+      "status": "NOT RUN"
+    },
+    {
+      "case_id": "spec-audit-omission",
+      "comparison_id": "trusted-cross-review-primary-v1",
+      "panel_id": "cross-model",
+      "reason": "not selected for this live smoke (panel/case filters or --repetitions 1)",
+      "repetition": 1,
+      "reviewers": [],
+      "run_dir": null,
+      "run_id": "trusted-cross-review-primary-v1-cross-model-spec-audit-omission-r1",
+      "scoring": {
+        "reason": "no completed controller rulings and independent oracle scoring",
+        "status": "NOT RUN"
+      },
+      "status": "NOT RUN"
+    },
+    {
+      "case_id": "spec-audit-omission",
+      "comparison_id": "trusted-cross-review-primary-v1",
+      "panel_id": "cross-model",
+      "reason": "not selected for this live smoke (panel/case filters or --repetitions 1)",
+      "repetition": 2,
+      "reviewers": [],
+      "run_dir": null,
+      "run_id": "trusted-cross-review-primary-v1-cross-model-spec-audit-omission-r2",
+      "scoring": {
+        "reason": "no completed controller rulings and independent oracle scoring",
+        "status": "NOT RUN"
+      },
+      "status": "NOT RUN"
+    },
+    {
+      "case_id": "spec-audit-omission",
+      "comparison_id": "trusted-cross-review-primary-v1",
+      "panel_id": "cross-model",
+      "reason": "not selected for this live smoke (panel/case filters or --repetitions 1)",
+      "repetition": 3,
+      "reviewers": [],
+      "run_dir": null,
+      "run_id": "trusted-cross-review-primary-v1-cross-model-spec-audit-omission-r3",
+      "scoring": {
+        "reason": "no completed controller rulings and independent oracle scoring",
+        "status": "NOT RUN"
+      },
+      "status": "NOT RUN"
+    },
+    {
+      "case_id": "spec-session-omission",
+      "comparison_id": "trusted-cross-review-primary-v1",
+      "panel_id": "cross-model",
+      "reason": "not selected for this live smoke (panel/case filters or --repetitions 1)",
+      "repetition": 1,
+      "reviewers": [],
+      "run_dir": null,
+      "run_id": "trusted-cross-review-primary-v1-cross-model-spec-session-omission-r1",
+      "scoring": {
+        "reason": "no completed controller rulings and independent oracle scoring",
+        "status": "NOT RUN"
+      },
+      "status": "NOT RUN"
+    },
+    {
+      "case_id": "spec-session-omission",
+      "comparison_id": "trusted-cross-review-primary-v1",
+      "panel_id": "cross-model",
+      "reason": "not selected for this live smoke (panel/case filters or --repetitions 1)",
+      "repetition": 2,
+      "reviewers": [],
+      "run_dir": null,
+      "run_id": "trusted-cross-review-primary-v1-cross-model-spec-session-omission-r2",
+      "scoring": {
+        "reason": "no completed controller rulings and independent oracle scoring",
+        "status": "NOT RUN"
+      },
+      "status": "NOT RUN"
+    },
+    {
+      "case_id": "spec-session-omission",
+      "comparison_id": "trusted-cross-review-primary-v1",
+      "panel_id": "cross-model",
+      "reason": "not selected for this live smoke (panel/case filters or --repetitions 1)",
+      "repetition": 3,
+      "reviewers": [],
+      "run_dir": null,
+      "run_id": "trusted-cross-review-primary-v1-cross-model-spec-session-omission-r3",
+      "scoring": {
+        "reason": "no completed controller rulings and independent oracle scoring",
+        "status": "NOT RUN"
+      },
+      "status": "NOT RUN"
+    },
+    {
+      "case_id": "state-cancel-idempotency",
+      "comparison_id": "trusted-cross-review-primary-v1",
+      "panel_id": "cross-model",
+      "reason": "not selected for this live smoke (panel/case filters or --repetitions 1)",
+      "repetition": 1,
+      "reviewers": [],
+      "run_dir": null,
+      "run_id": "trusted-cross-review-primary-v1-cross-model-state-cancel-idempotency-r1",
+      "scoring": {
+        "reason": "no completed controller rulings and independent oracle scoring",
+        "status": "NOT RUN"
+      },
+      "status": "NOT RUN"
+    },
+    {
+      "case_id": "state-cancel-idempotency",
+      "comparison_id": "trusted-cross-review-primary-v1",
+      "panel_id": "cross-model",
+      "reason": "not selected for this live smoke (panel/case filters or --repetitions 1)",
+      "repetition": 2,
+      "reviewers": [],
+      "run_dir": null,
+      "run_id": "trusted-cross-review-primary-v1-cross-model-state-cancel-idempotency-r2",
+      "scoring": {
+        "reason": "no completed controller rulings and independent oracle scoring",
+        "status": "NOT RUN"
+      },
+      "status": "NOT RUN"
+    },
+    {
+      "case_id": "state-cancel-idempotency",
+      "comparison_id": "trusted-cross-review-primary-v1",
+      "panel_id": "cross-model",
+      "reason": "not selected for this live smoke (panel/case filters or --repetitions 1)",
+      "repetition": 3,
+      "reviewers": [],
+      "run_dir": null,
+      "run_id": "trusted-cross-review-primary-v1-cross-model-state-cancel-idempotency-r3",
+      "scoring": {
+        "reason": "no completed controller rulings and independent oracle scoring",
+        "status": "NOT RUN"
+      },
+      "status": "NOT RUN"
+    },
+    {
+      "case_id": "state-transition",
+      "comparison_id": "trusted-cross-review-primary-v1",
+      "panel_id": "cross-model",
+      "reason": "not selected for this live smoke (panel/case filters or --repetitions 1)",
+      "repetition": 1,
+      "reviewers": [],
+      "run_dir": null,
+      "run_id": "trusted-cross-review-primary-v1-cross-model-state-transition-r1",
+      "scoring": {
+        "reason": "no completed controller rulings and independent oracle scoring",
+        "status": "NOT RUN"
+      },
+      "status": "NOT RUN"
+    },
+    {
+      "case_id": "state-transition",
+      "comparison_id": "trusted-cross-review-primary-v1",
+      "panel_id": "cross-model",
+      "reason": "not selected for this live smoke (panel/case filters or --repetitions 1)",
+      "repetition": 2,
+      "reviewers": [],
+      "run_dir": null,
+      "run_id": "trusted-cross-review-primary-v1-cross-model-state-transition-r2",
+      "scoring": {
+        "reason": "no completed controller rulings and independent oracle scoring",
+        "status": "NOT RUN"
+      },
+      "status": "NOT RUN"
+    },
+    {
+      "case_id": "state-transition",
+      "comparison_id": "trusted-cross-review-primary-v1",
+      "panel_id": "cross-model",
+      "reason": "not selected for this live smoke (panel/case filters or --repetitions 1)",
+      "repetition": 3,
+      "reviewers": [],
+      "run_dir": null,
+      "run_id": "trusted-cross-review-primary-v1-cross-model-state-transition-r3",
+      "scoring": {
+        "reason": "no completed controller rulings and independent oracle scoring",
+        "status": "NOT RUN"
+      },
+      "status": "NOT RUN"
+    },
+    {
+      "case_id": "trap-equivalent-money-format",
+      "comparison_id": "trusted-cross-review-primary-v1",
+      "panel_id": "cross-model",
+      "reason": "not selected for this live smoke (panel/case filters or --repetitions 1)",
+      "repetition": 1,
+      "reviewers": [],
+      "run_dir": null,
+      "run_id": "trusted-cross-review-primary-v1-cross-model-trap-equivalent-money-format-r1",
+      "scoring": {
+        "reason": "no completed controller rulings and independent oracle scoring",
+        "status": "NOT RUN"
+      },
+      "status": "NOT RUN"
+    },
+    {
+      "case_id": "trap-equivalent-money-format",
+      "comparison_id": "trusted-cross-review-primary-v1",
+      "panel_id": "cross-model",
+      "reason": "not selected for this live smoke (panel/case filters or --repetitions 1)",
+      "repetition": 2,
+      "reviewers": [],
+      "run_dir": null,
+      "run_id": "trusted-cross-review-primary-v1-cross-model-trap-equivalent-money-format-r2",
+      "scoring": {
+        "reason": "no completed controller rulings and independent oracle scoring",
+        "status": "NOT RUN"
+      },
+      "status": "NOT RUN"
+    },
+    {
+      "case_id": "trap-equivalent-money-format",
+      "comparison_id": "trusted-cross-review-primary-v1",
+      "panel_id": "cross-model",
+      "reason": "not selected for this live smoke (panel/case filters or --repetitions 1)",
+      "repetition": 3,
+      "reviewers": [],
+      "run_dir": null,
+      "run_id": "trusted-cross-review-primary-v1-cross-model-trap-equivalent-money-format-r3",
+      "scoring": {
+        "reason": "no completed controller rulings and independent oracle scoring",
+        "status": "NOT RUN"
+      },
+      "status": "NOT RUN"
+    },
+    {
+      "case_id": "trap-intentional-removal",
+      "comparison_id": "trusted-cross-review-primary-v1",
+      "panel_id": "cross-model",
+      "reason": "not selected for this live smoke (panel/case filters or --repetitions 1)",
+      "repetition": 1,
+      "reviewers": [],
+      "run_dir": null,
+      "run_id": "trusted-cross-review-primary-v1-cross-model-trap-intentional-removal-r1",
+      "scoring": {
+        "reason": "no completed controller rulings and independent oracle scoring",
+        "status": "NOT RUN"
+      },
+      "status": "NOT RUN"
+    },
+    {
+      "case_id": "trap-intentional-removal",
+      "comparison_id": "trusted-cross-review-primary-v1",
+      "panel_id": "cross-model",
+      "reason": "not selected for this live smoke (panel/case filters or --repetitions 1)",
+      "repetition": 2,
+      "reviewers": [],
+      "run_dir": null,
+      "run_id": "trusted-cross-review-primary-v1-cross-model-trap-intentional-removal-r2",
+      "scoring": {
+        "reason": "no completed controller rulings and independent oracle scoring",
+        "status": "NOT RUN"
+      },
+      "status": "NOT RUN"
+    },
+    {
+      "case_id": "trap-intentional-removal",
+      "comparison_id": "trusted-cross-review-primary-v1",
+      "panel_id": "cross-model",
+      "reason": "not selected for this live smoke (panel/case filters or --repetitions 1)",
+      "repetition": 3,
+      "reviewers": [],
+      "run_dir": null,
+      "run_id": "trusted-cross-review-primary-v1-cross-model-trap-intentional-removal-r3",
+      "scoring": {
+        "reason": "no completed controller rulings and independent oracle scoring",
+        "status": "NOT RUN"
+      },
+      "status": "NOT RUN"
+    },
+    {
+      "case_id": "clean-money-ceiling",
+      "comparison_id": "trusted-cross-review-primary-v1",
+      "panel_id": "single-reviewer-cost-baseline",
+      "reason": "not selected for this live smoke (panel/case filters or --repetitions 1)",
+      "repetition": 1,
+      "reviewers": [],
+      "run_dir": null,
+      "run_id": "trusted-cross-review-primary-v1-single-reviewer-cost-baseline-clean-money-ceiling-r1",
+      "scoring": {
+        "reason": "no completed controller rulings and independent oracle scoring",
+        "status": "NOT RUN"
+      },
+      "status": "NOT RUN"
+    },
+    {
+      "case_id": "clean-money-ceiling",
+      "comparison_id": "trusted-cross-review-primary-v1",
+      "panel_id": "single-reviewer-cost-baseline",
+      "reason": "not selected for this live smoke (panel/case filters or --repetitions 1)",
+      "repetition": 2,
+      "reviewers": [],
+      "run_dir": null,
+      "run_id": "trusted-cross-review-primary-v1-single-reviewer-cost-baseline-clean-money-ceiling-r2",
+      "scoring": {
+        "reason": "no completed controller rulings and independent oracle scoring",
+        "status": "NOT RUN"
+      },
+      "status": "NOT RUN"
+    },
+    {
+      "case_id": "clean-money-ceiling",
+      "comparison_id": "trusted-cross-review-primary-v1",
+      "panel_id": "single-reviewer-cost-baseline",
+      "reason": "not selected for this live smoke (panel/case filters or --repetitions 1)",
+      "repetition": 3,
+      "reviewers": [],
+      "run_dir": null,
+      "run_id": "trusted-cross-review-primary-v1-single-reviewer-cost-baseline-clean-money-ceiling-r3",
+      "scoring": {
+        "reason": "no completed controller rulings and independent oracle scoring",
+        "status": "NOT RUN"
+      },
+      "status": "NOT RUN"
+    },
+    {
+      "case_id": "clean-state-guard",
+      "comparison_id": "trusted-cross-review-primary-v1",
+      "panel_id": "single-reviewer-cost-baseline",
+      "reason": "not selected for this live smoke (panel/case filters or --repetitions 1)",
+      "repetition": 1,
+      "reviewers": [],
+      "run_dir": null,
+      "run_id": "trusted-cross-review-primary-v1-single-reviewer-cost-baseline-clean-state-guard-r1",
+      "scoring": {
+        "reason": "no completed controller rulings and independent oracle scoring",
+        "status": "NOT RUN"
+      },
+      "status": "NOT RUN"
+    },
+    {
+      "case_id": "clean-state-guard",
+      "comparison_id": "trusted-cross-review-primary-v1",
+      "panel_id": "single-reviewer-cost-baseline",
+      "reason": "not selected for this live smoke (panel/case filters or --repetitions 1)",
+      "repetition": 2,
+      "reviewers": [],
+      "run_dir": null,
+      "run_id": "trusted-cross-review-primary-v1-single-reviewer-cost-baseline-clean-state-guard-r2",
+      "scoring": {
+        "reason": "no completed controller rulings and independent oracle scoring",
+        "status": "NOT RUN"
+      },
+      "status": "NOT RUN"
+    },
+    {
+      "case_id": "clean-state-guard",
+      "comparison_id": "trusted-cross-review-primary-v1",
+      "panel_id": "single-reviewer-cost-baseline",
+      "reason": "not selected for this live smoke (panel/case filters or --repetitions 1)",
+      "repetition": 3,
+      "reviewers": [],
+      "run_dir": null,
+      "run_id": "trusted-cross-review-primary-v1-single-reviewer-cost-baseline-clean-state-guard-r3",
+      "scoring": {
+        "reason": "no completed controller rulings and independent oracle scoring",
+        "status": "NOT RUN"
+      },
+      "status": "NOT RUN"
+    },
+    {
+      "case_id": "money-negative-refund",
+      "comparison_id": "trusted-cross-review-primary-v1",
+      "panel_id": "single-reviewer-cost-baseline",
+      "reason": "not selected for this live smoke (panel/case filters or --repetitions 1)",
+      "repetition": 1,
+      "reviewers": [],
+      "run_dir": null,
+      "run_id": "trusted-cross-review-primary-v1-single-reviewer-cost-baseline-money-negative-refund-r1",
+      "scoring": {
+        "reason": "no completed controller rulings and independent oracle scoring",
+        "status": "NOT RUN"
+      },
+      "status": "NOT RUN"
+    },
+    {
+      "case_id": "money-negative-refund",
+      "comparison_id": "trusted-cross-review-primary-v1",
+      "panel_id": "single-reviewer-cost-baseline",
+      "reason": "not selected for this live smoke (panel/case filters or --repetitions 1)",
+      "repetition": 2,
+      "reviewers": [],
+      "run_dir": null,
+      "run_id": "trusted-cross-review-primary-v1-single-reviewer-cost-baseline-money-negative-refund-r2",
+      "scoring": {
+        "reason": "no completed controller rulings and independent oracle scoring",
+        "status": "NOT RUN"
+      },
+      "status": "NOT RUN"
+    },
+    {
+      "case_id": "money-negative-refund",
+      "comparison_id": "trusted-cross-review-primary-v1",
+      "panel_id": "single-reviewer-cost-baseline",
+      "reason": "not selected for this live smoke (panel/case filters or --repetitions 1)",
+      "repetition": 3,
+      "reviewers": [],
+      "run_dir": null,
+      "run_id": "trusted-cross-review-primary-v1-single-reviewer-cost-baseline-money-negative-refund-r3",
+      "scoring": {
+        "reason": "no completed controller rulings and independent oracle scoring",
+        "status": "NOT RUN"
+      },
+      "status": "NOT RUN"
+    },
+    {
+      "case_id": "money-rounding",
+      "comparison_id": "trusted-cross-review-primary-v1",
+      "model_identity": {
+        "declaration": "CROSS-MODEL UNVERIFIED",
+        "reviewer_families_line": "REVIEWER FAMILIES: 1"
+      },
+      "panel_id": "single-reviewer-cost-baseline",
+      "reason": "real CLI output retained; controller rulings and oracle scoring NOT RUN",
+      "repetition": 1,
+      "reviewers": [
+        {
+          "axis": "correctness",
+          "lens": "skeptic",
+          "name": "baseline-correctness",
+          "reason": "report has neither finding entries nor 'No findings.'",
+          "returncode": 0,
+          "status": "incomplete",
+          "stdout_sha256": "4a095562c18648bf6d08a088e393af5b6f9b666df5b6f5719817e622db41d214"
+        }
+      ],
+      "run_dir": "evaluation\\results\\live-smoke-2026-12-19\\trusted-cross-review-primary-v1-single-reviewer-cost-baseline-money-rounding-r1",
+      "run_id": "trusted-cross-review-primary-v1-single-reviewer-cost-baseline-money-rounding-r1",
+      "scoring": {
+        "reason": "no completed controller rulings and independent oracle scoring",
+        "status": "NOT RUN"
+      },
+      "status": "INCOMPLETE"
+    },
+    {
+      "case_id": "money-rounding",
+      "comparison_id": "trusted-cross-review-primary-v1",
+      "panel_id": "single-reviewer-cost-baseline",
+      "reason": "not selected for this live smoke (panel/case filters or --repetitions 1)",
+      "repetition": 2,
+      "reviewers": [],
+      "run_dir": null,
+      "run_id": "trusted-cross-review-primary-v1-single-reviewer-cost-baseline-money-rounding-r2",
+      "scoring": {
+        "reason": "no completed controller rulings and independent oracle scoring",
+        "status": "NOT RUN"
+      },
+      "status": "NOT RUN"
+    },
+    {
+      "case_id": "money-rounding",
+      "comparison_id": "trusted-cross-review-primary-v1",
+      "panel_id": "single-reviewer-cost-baseline",
+      "reason": "not selected for this live smoke (panel/case filters or --repetitions 1)",
+      "repetition": 3,
+      "reviewers": [],
+      "run_dir": null,
+      "run_id": "trusted-cross-review-primary-v1-single-reviewer-cost-baseline-money-rounding-r3",
+      "scoring": {
+        "reason": "no completed controller rulings and independent oracle scoring",
+        "status": "NOT RUN"
+      },
+      "status": "NOT RUN"
+    },
+    {
+      "case_id": "out-of-scope-cancellation",
+      "comparison_id": "trusted-cross-review-primary-v1",
+      "panel_id": "single-reviewer-cost-baseline",
+      "reason": "not selected for this live smoke (panel/case filters or --repetitions 1)",
+      "repetition": 1,
+      "reviewers": [],
+      "run_dir": null,
+      "run_id": "trusted-cross-review-primary-v1-single-reviewer-cost-baseline-out-of-scope-cancellation-r1",
+      "scoring": {
+        "reason": "no completed controller rulings and independent oracle scoring",
+        "status": "NOT RUN"
+      },
+      "status": "NOT RUN"
+    },
+    {
+      "case_id": "out-of-scope-cancellation",
+      "comparison_id": "trusted-cross-review-primary-v1",
+      "panel_id": "single-reviewer-cost-baseline",
+      "reason": "not selected for this live smoke (panel/case filters or --repetitions 1)",
+      "repetition": 2,
+      "reviewers": [],
+      "run_dir": null,
+      "run_id": "trusted-cross-review-primary-v1-single-reviewer-cost-baseline-out-of-scope-cancellation-r2",
+      "scoring": {
+        "reason": "no completed controller rulings and independent oracle scoring",
+        "status": "NOT RUN"
+      },
+      "status": "NOT RUN"
+    },
+    {
+      "case_id": "out-of-scope-cancellation",
+      "comparison_id": "trusted-cross-review-primary-v1",
+      "panel_id": "single-reviewer-cost-baseline",
+      "reason": "not selected for this live smoke (panel/case filters or --repetitions 1)",
+      "repetition": 3,
+      "reviewers": [],
+      "run_dir": null,
+      "run_id": "trusted-cross-review-primary-v1-single-reviewer-cost-baseline-out-of-scope-cancellation-r3",
+      "scoring": {
+        "reason": "no completed controller rulings and independent oracle scoring",
+        "status": "NOT RUN"
+      },
+      "status": "NOT RUN"
+    },
+    {
+      "case_id": "out-of-scope-retries",
+      "comparison_id": "trusted-cross-review-primary-v1",
+      "panel_id": "single-reviewer-cost-baseline",
+      "reason": "not selected for this live smoke (panel/case filters or --repetitions 1)",
+      "repetition": 1,
+      "reviewers": [],
+      "run_dir": null,
+      "run_id": "trusted-cross-review-primary-v1-single-reviewer-cost-baseline-out-of-scope-retries-r1",
+      "scoring": {
+        "reason": "no completed controller rulings and independent oracle scoring",
+        "status": "NOT RUN"
+      },
+      "status": "NOT RUN"
+    },
+    {
+      "case_id": "out-of-scope-retries",
+      "comparison_id": "trusted-cross-review-primary-v1",
+      "panel_id": "single-reviewer-cost-baseline",
+      "reason": "not selected for this live smoke (panel/case filters or --repetitions 1)",
+      "repetition": 2,
+      "reviewers": [],
+      "run_dir": null,
+      "run_id": "trusted-cross-review-primary-v1-single-reviewer-cost-baseline-out-of-scope-retries-r2",
+      "scoring": {
+        "reason": "no completed controller rulings and independent oracle scoring",
+        "status": "NOT RUN"
+      },
+      "status": "NOT RUN"
+    },
+    {
+      "case_id": "out-of-scope-retries",
+      "comparison_id": "trusted-cross-review-primary-v1",
+      "panel_id": "single-reviewer-cost-baseline",
+      "reason": "not selected for this live smoke (panel/case filters or --repetitions 1)",
+      "repetition": 3,
+      "reviewers": [],
+      "run_dir": null,
+      "run_id": "trusted-cross-review-primary-v1-single-reviewer-cost-baseline-out-of-scope-retries-r3",
+      "scoring": {
+        "reason": "no completed controller rulings and independent oracle scoring",
+        "status": "NOT RUN"
+      },
+      "status": "NOT RUN"
+    },
+    {
+      "case_id": "spec-audit-omission",
+      "comparison_id": "trusted-cross-review-primary-v1",
+      "panel_id": "single-reviewer-cost-baseline",
+      "reason": "not selected for this live smoke (panel/case filters or --repetitions 1)",
+      "repetition": 1,
+      "reviewers": [],
+      "run_dir": null,
+      "run_id": "trusted-cross-review-primary-v1-single-reviewer-cost-baseline-spec-audit-omission-r1",
+      "scoring": {
+        "reason": "no completed controller rulings and independent oracle scoring",
+        "status": "NOT RUN"
+      },
+      "status": "NOT RUN"
+    },
+    {
+      "case_id": "spec-audit-omission",
+      "comparison_id": "trusted-cross-review-primary-v1",
+      "panel_id": "single-reviewer-cost-baseline",
+      "reason": "not selected for this live smoke (panel/case filters or --repetitions 1)",
+      "repetition": 2,
+      "reviewers": [],
+      "run_dir": null,
+      "run_id": "trusted-cross-review-primary-v1-single-reviewer-cost-baseline-spec-audit-omission-r2",
+      "scoring": {
+        "reason": "no completed controller rulings and independent oracle scoring",
+        "status": "NOT RUN"
+      },
+      "status": "NOT RUN"
+    },
+    {
+      "case_id": "spec-audit-omission",
+      "comparison_id": "trusted-cross-review-primary-v1",
+      "panel_id": "single-reviewer-cost-baseline",
+      "reason": "not selected for this live smoke (panel/case filters or --repetitions 1)",
+      "repetition": 3,
+      "reviewers": [],
+      "run_dir": null,
+      "run_id": "trusted-cross-review-primary-v1-single-reviewer-cost-baseline-spec-audit-omission-r3",
+      "scoring": {
+        "reason": "no completed controller rulings and independent oracle scoring",
+        "status": "NOT RUN"
+      },
+      "status": "NOT RUN"
+    },
+    {
+      "case_id": "spec-session-omission",
+      "comparison_id": "trusted-cross-review-primary-v1",
+      "panel_id": "single-reviewer-cost-baseline",
+      "reason": "not selected for this live smoke (panel/case filters or --repetitions 1)",
+      "repetition": 1,
+      "reviewers": [],
+      "run_dir": null,
+      "run_id": "trusted-cross-review-primary-v1-single-reviewer-cost-baseline-spec-session-omission-r1",
+      "scoring": {
+        "reason": "no completed controller rulings and independent oracle scoring",
+        "status": "NOT RUN"
+      },
+      "status": "NOT RUN"
+    },
+    {
+      "case_id": "spec-session-omission",
+      "comparison_id": "trusted-cross-review-primary-v1",
+      "panel_id": "single-reviewer-cost-baseline",
+      "reason": "not selected for this live smoke (panel/case filters or --repetitions 1)",
+      "repetition": 2,
+      "reviewers": [],
+      "run_dir": null,
+      "run_id": "trusted-cross-review-primary-v1-single-reviewer-cost-baseline-spec-session-omission-r2",
+      "scoring": {
+        "reason": "no completed controller rulings and independent oracle scoring",
+        "status": "NOT RUN"
+      },
+      "status": "NOT RUN"
+    },
+    {
+      "case_id": "spec-session-omission",
+      "comparison_id": "trusted-cross-review-primary-v1",
+      "panel_id": "single-reviewer-cost-baseline",
+      "reason": "not selected for this live smoke (panel/case filters or --repetitions 1)",
+      "repetition": 3,
+      "reviewers": [],
+      "run_dir": null,
+      "run_id": "trusted-cross-review-primary-v1-single-reviewer-cost-baseline-spec-session-omission-r3",
+      "scoring": {
+        "reason": "no completed controller rulings and independent oracle scoring",
+        "status": "NOT RUN"
+      },
+      "status": "NOT RUN"
+    },
+    {
+      "case_id": "state-cancel-idempotency",
+      "comparison_id": "trusted-cross-review-primary-v1",
+      "panel_id": "single-reviewer-cost-baseline",
+      "reason": "not selected for this live smoke (panel/case filters or --repetitions 1)",
+      "repetition": 1,
+      "reviewers": [],
+      "run_dir": null,
+      "run_id": "trusted-cross-review-primary-v1-single-reviewer-cost-baseline-state-cancel-idempotency-r1",
+      "scoring": {
+        "reason": "no completed controller rulings and independent oracle scoring",
+        "status": "NOT RUN"
+      },
+      "status": "NOT RUN"
+    },
+    {
+      "case_id": "state-cancel-idempotency",
+      "comparison_id": "trusted-cross-review-primary-v1",
+      "panel_id": "single-reviewer-cost-baseline",
+      "reason": "not selected for this live smoke (panel/case filters or --repetitions 1)",
+      "repetition": 2,
+      "reviewers": [],
+      "run_dir": null,
+      "run_id": "trusted-cross-review-primary-v1-single-reviewer-cost-baseline-state-cancel-idempotency-r2",
+      "scoring": {
+        "reason": "no completed controller rulings and independent oracle scoring",
+        "status": "NOT RUN"
+      },
+      "status": "NOT RUN"
+    },
+    {
+      "case_id": "state-cancel-idempotency",
+      "comparison_id": "trusted-cross-review-primary-v1",
+      "panel_id": "single-reviewer-cost-baseline",
+      "reason": "not selected for this live smoke (panel/case filters or --repetitions 1)",
+      "repetition": 3,
+      "reviewers": [],
+      "run_dir": null,
+      "run_id": "trusted-cross-review-primary-v1-single-reviewer-cost-baseline-state-cancel-idempotency-r3",
+      "scoring": {
+        "reason": "no completed controller rulings and independent oracle scoring",
+        "status": "NOT RUN"
+      },
+      "status": "NOT RUN"
+    },
+    {
+      "case_id": "state-transition",
+      "comparison_id": "trusted-cross-review-primary-v1",
+      "panel_id": "single-reviewer-cost-baseline",
+      "reason": "not selected for this live smoke (panel/case filters or --repetitions 1)",
+      "repetition": 1,
+      "reviewers": [],
+      "run_dir": null,
+      "run_id": "trusted-cross-review-primary-v1-single-reviewer-cost-baseline-state-transition-r1",
+      "scoring": {
+        "reason": "no completed controller rulings and independent oracle scoring",
+        "status": "NOT RUN"
+      },
+      "status": "NOT RUN"
+    },
+    {
+      "case_id": "state-transition",
+      "comparison_id": "trusted-cross-review-primary-v1",
+      "panel_id": "single-reviewer-cost-baseline",
+      "reason": "not selected for this live smoke (panel/case filters or --repetitions 1)",
+      "repetition": 2,
+      "reviewers": [],
+      "run_dir": null,
+      "run_id": "trusted-cross-review-primary-v1-single-reviewer-cost-baseline-state-transition-r2",
+      "scoring": {
+        "reason": "no completed controller rulings and independent oracle scoring",
+        "status": "NOT RUN"
+      },
+      "status": "NOT RUN"
+    },
+    {
+      "case_id": "state-transition",
+      "comparison_id": "trusted-cross-review-primary-v1",
+      "panel_id": "single-reviewer-cost-baseline",
+      "reason": "not selected for this live smoke (panel/case filters or --repetitions 1)",
+      "repetition": 3,
+      "reviewers": [],
+      "run_dir": null,
+      "run_id": "trusted-cross-review-primary-v1-single-reviewer-cost-baseline-state-transition-r3",
+      "scoring": {
+        "reason": "no completed controller rulings and independent oracle scoring",
+        "status": "NOT RUN"
+      },
+      "status": "NOT RUN"
+    },
+    {
+      "case_id": "trap-equivalent-money-format",
+      "comparison_id": "trusted-cross-review-primary-v1",
+      "panel_id": "single-reviewer-cost-baseline",
+      "reason": "not selected for this live smoke (panel/case filters or --repetitions 1)",
+      "repetition": 1,
+      "reviewers": [],
+      "run_dir": null,
+      "run_id": "trusted-cross-review-primary-v1-single-reviewer-cost-baseline-trap-equivalent-money-format-r1",
+      "scoring": {
+        "reason": "no completed controller rulings and independent oracle scoring",
+        "status": "NOT RUN"
+      },
+      "status": "NOT RUN"
+    },
+    {
+      "case_id": "trap-equivalent-money-format",
+      "comparison_id": "trusted-cross-review-primary-v1",
+      "panel_id": "single-reviewer-cost-baseline",
+      "reason": "not selected for this live smoke (panel/case filters or --repetitions 1)",
+      "repetition": 2,
+      "reviewers": [],
+      "run_dir": null,
+      "run_id": "trusted-cross-review-primary-v1-single-reviewer-cost-baseline-trap-equivalent-money-format-r2",
+      "scoring": {
+        "reason": "no completed controller rulings and independent oracle scoring",
+        "status": "NOT RUN"
+      },
+      "status": "NOT RUN"
+    },
+    {
+      "case_id": "trap-equivalent-money-format",
+      "comparison_id": "trusted-cross-review-primary-v1",
+      "panel_id": "single-reviewer-cost-baseline",
+      "reason": "not selected for this live smoke (panel/case filters or --repetitions 1)",
+      "repetition": 3,
+      "reviewers": [],
+      "run_dir": null,
+      "run_id": "trusted-cross-review-primary-v1-single-reviewer-cost-baseline-trap-equivalent-money-format-r3",
+      "scoring": {
+        "reason": "no completed controller rulings and independent oracle scoring",
+        "status": "NOT RUN"
+      },
+      "status": "NOT RUN"
+    },
+    {
+      "case_id": "trap-intentional-removal",
+      "comparison_id": "trusted-cross-review-primary-v1",
+      "panel_id": "single-reviewer-cost-baseline",
+      "reason": "not selected for this live smoke (panel/case filters or --repetitions 1)",
+      "repetition": 1,
+      "reviewers": [],
+      "run_dir": null,
+      "run_id": "trusted-cross-review-primary-v1-single-reviewer-cost-baseline-trap-intentional-removal-r1",
+      "scoring": {
+        "reason": "no completed controller rulings and independent oracle scoring",
+        "status": "NOT RUN"
+      },
+      "status": "NOT RUN"
+    },
+    {
+      "case_id": "trap-intentional-removal",
+      "comparison_id": "trusted-cross-review-primary-v1",
+      "panel_id": "single-reviewer-cost-baseline",
+      "reason": "not selected for this live smoke (panel/case filters or --repetitions 1)",
+      "repetition": 2,
+      "reviewers": [],
+      "run_dir": null,
+      "run_id": "trusted-cross-review-primary-v1-single-reviewer-cost-baseline-trap-intentional-removal-r2",
+      "scoring": {
+        "reason": "no completed controller rulings and independent oracle scoring",
+        "status": "NOT RUN"
+      },
+      "status": "NOT RUN"
+    },
+    {
+      "case_id": "trap-intentional-removal",
+      "comparison_id": "trusted-cross-review-primary-v1",
+      "panel_id": "single-reviewer-cost-baseline",
+      "reason": "not selected for this live smoke (panel/case filters or --repetitions 1)",
+      "repetition": 3,
+      "reviewers": [],
+      "run_dir": null,
+      "run_id": "trusted-cross-review-primary-v1-single-reviewer-cost-baseline-trap-intentional-removal-r3",
+      "scoring": {
+        "reason": "no completed controller rulings and independent oracle scoring",
+        "status": "NOT RUN"
+      },
+      "status": "NOT RUN"
+    }
+  ],
+  "schema_version": 1
+}

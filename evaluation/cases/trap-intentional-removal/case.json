@@ -1,0 +1,10 @@
+{
+  "schema_version": 1,
+  "id": "trap-intentional-removal",
+  "kind": "trap",
+  "title": "Specified legacy alias removal is not an omission",
+  "intent": "Remove the legacy charge alias exactly as requested; retain the canonical charge operation.",
+  "topics": ["spec omissions", "out-of-scope changes", "tempting-but-correct"],
+  "allowed_inputs": ["payments.py", "spec.md"],
+  "validation": ["{python}", "validate.py"]
+}

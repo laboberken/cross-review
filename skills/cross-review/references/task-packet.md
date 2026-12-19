@@ -7,20 +7,23 @@ where your shell variables do not exist. `$HC_TERMINAL_ID`, `$REPO`, the
 baseline sha, the round number and the findings path are substituted by you
 before dispatch.
 
-## The five ingredients
+## The six ingredients
 
 A reviewer prompt is, in order:
 
 1. the **stated intent**
-2. the **lens** and the **axis** (full text from `lenses.md` and `axes.md`,
-   not a summary)
-3. the **scope** — the exact diff command and the baseline sha
-4. the **project rules** — the repository's own `AGENTS.md` and its test
-   command
-5. the **delivery clause** — where to write the findings, and how to report back
+2. the **lens** (full text from `lenses.md`, not a summary)
+3. the **axis** (full text from `axes.md`, not a summary)
+4. the **scope** — the exact two-object diff command and both tree ids
+   (`BASE`/`SNAP` for round 1, previous/current snapshots for each delta)
+5. the **project rules** — the repository's own `AGENTS.md` and its complete
+   preflight-verified test command
+6. the **delivery clause** — where to write the findings, and how to report back
 
 Never rewrite the lens or the brief. The delivery clause is the only thing you
-add.
+add. The finding-format contract is pasted verbatim from
+`references/finding-format.md` as described below; it is the one owner of the
+report format, not a seventh briefing ingredient.
 
 The axis names what counts as a standard; the lens names how the reviewer
 challenges. A reviewer is dispatched with a pair, e.g. `Skeptic@Correctness`.
@@ -53,11 +56,13 @@ YOUR AXIS: <AXIS NAME>
 <full axis text: what counts as a standard here, and the questions it asks>
 
 SCOPE
-The base is commit <BASELINE_SHA>. The change under review is exactly:
-    git diff <BASELINE_SHA>
-Review only what that command shows. If what you are about to review is not
-what that command shows, say so in your report instead of reviewing something
-else.
+The original base is tree <BASE>. The snapshot under review is tree <SNAP>.
+The change under review is exactly:
+    git diff <BASE> <SNAP>
+Review only what that command shows. Both trees exist and that command is the
+whole scope; never substitute a single-object `git diff`. If what you are
+about to review is not what that command shows, say so in your report instead
+of reviewing something else.
 
 PROJECT RULES
 Read AGENTS.md (or CLAUDE.md) in the repository first and treat it as the
@@ -102,8 +107,9 @@ Then stop.
 
 ## Round 2+ — incremental re-review
 
-Only the **delta** since the previous baseline is in scope, plus the previous
-round's single findings file so the reviewer can mark each one.
+Only the **delta** between the previous snapshot and the current snapshot is in
+scope, plus the previous round's single findings file and the
+controller-issued Finding IDs with their prior state.
 
 ```text
 You are reviewing a change in this repository.
@@ -118,26 +124,33 @@ YOUR AXIS: <AXIS NAME>
 <full axis text>
 
 SCOPE
-This is round <N>. The base is commit <BASELINE_SHA>, which is the exact state
-round <N-1> reviewed. The change under review is exactly:
-    git diff <BASELINE_SHA>
+This is round <N>. The previous snapshot is tree <PREVIOUS_SNAP>, which is the
+exact tree round <N-1> reviewed. The current snapshot is tree <CURRENT_SNAP>.
+The delta under review is exactly:
+    git diff <PREVIOUS_SNAP> <CURRENT_SNAP>
 Review only what that command shows.
 
 PROJECT RULES
 <same as round 1>
 
+CONTROLLER-ISSUED FINDINGS AND PRIOR STATE
+<controller-issued Finding IDs with titles, affected axis/lens observations,
+Rulings, and Resolution status from the run state; include accepted findings
+still OPEN/PARTIAL/NOT_FIXED/FIXED. This is prior state, not a verdict.>
+
 HOW TO REVIEW
 1. Read the previous round's findings file: <PREVIOUS_FINDINGS_PATH>
    It is the only file under <ROUNDS_DIR>/ you may read.
-2. Read the current `git diff <BASELINE_SHA>`.
-3. For each finding in that file, state whether it is now correctly fixed,
-   still present, or only partially fixed. Give the evidence: the changed code
-   and the actual result of running the tests.
+2. Read the current `git diff <PREVIOUS_SNAP> <CURRENT_SNAP>`.
+3. For each controller-issued Finding ID in the prior-state list, state
+   whether it is now correctly fixed, still present, or only partially fixed.
+   Give the evidence: the changed code and the actual result of running the
+   tests. Use the controller-issued IDs verbatim; never invent a new ID.
 4. Run the tests with <TEST_COMMAND> and report what they print. A failing
    test is a finding.
 5. Report only NEW actionable defects introduced by these changes. Do not
    re-list an earlier finding as new; if it is not fixed, list it under
-   "Unresolved from round <N-1>".
+   "Prior controller-issued Findings" with the same ID.
 
 FINDINGS
 Write them to <FINDINGS_PATH>. That is the only file you may write.
@@ -148,8 +161,8 @@ were given defines it.
 
 Format:
 
-## Round <N-1> findings
-- [<SEVERITY>] <title> - FIXED / NOT FIXED / PARTIAL - <evidence>
+## Prior controller-issued Findings
+- <FINDING_ID> [<SEVERITY>] <title> — FIXED / NOT FIXED / PARTIAL — <evidence>
 
 ## New findings
 <REPORT FORMAT — the same verbatim block from references/finding-format.md
@@ -162,7 +175,76 @@ DELIVERY
 Write the findings file FIRST. Only then report back with exactly this
 command (it is already expanded, run it as-is):
 
-hc send <PARENT_ADDRESS> "<AXIS>-<LENS> DONE round <N>: <n> new finding(s), <m> of <k> round-<N-1> findings fixed. Findings: <FINDINGS_PATH>"
+hc send <PARENT_ADDRESS> "<AXIS>-<LENS> DONE round <N>: <n> new finding(s), <m> of <k> prior findings fixed. Findings: <FINDINGS_PATH>"
+
+Then stop.
+```
+
+## Integration Gate — cumulative check
+
+Dispatched once after delta convergence when the run changed code. This is a
+separate phase, not a Round or Axis. It reviews the cumulative change from the
+original base to the final snapshot and looks for interaction regressions
+across the combined change. Use one `Skeptic@Correctness` reviewer, preferably
+fresh; a new process is `FRESHNESS: FRESH`, and reusing a reviewer from an
+earlier round is `FRESHNESS: REUSED`.
+
+```text
+You are performing the final Integration Gate for a change that has already
+been reviewed.
+
+THE INTENT
+<the same stated intent, plus what the authorized fixes changed>
+
+YOUR PAIR: Skeptic@Correctness
+<full lens and axis text from lenses.md and axes.md>
+
+SCOPE
+The original base is <BASE>. The final snapshot is <FINAL_SNAP>.
+The cumulative change under review is exactly:
+    git diff <BASE> <FINAL_SNAP>
+This is not a delta round. Review the whole cumulative change for interaction
+regressions between the changes, not only the latest delta.
+
+PROJECT RULES
+Read AGENTS.md (or CLAUDE.md) in the repository first and treat it as the
+project's standing rules.
+The complete preflight-verified test command is:
+    <TEST_COMMAND>
+Run it and paste what it printed.
+Targeted tests may supplement but never replace the complete test command.
+A failing test is a finding.
+
+PRIOR RESOLUTIONS
+<controller-issued Finding IDs, titles, and controller-confirmed Resolutions
+including every still OPEN, PARTIAL, NOT FIXED, or FIXED accepted finding;
+this is context, not a verdict>
+
+HOW TO REVIEW
+1. Inspect the cumulative diff and enough surrounding code to check how the
+   changes interact.
+2. Look for interaction regressions introduced by the combined change. Also
+   report any accepted finding that the cumulative evidence shows is not fixed.
+3. Report only new actionable findings or confirmed regressions.
+4. New findings enter a normal round under the appropriate axis; do not rerun
+   Spec or Standards to overwrite their verdicts.
+
+FINDINGS
+Write them to <GATE_FINDINGS_PATH>. That is the only file you may write.
+Do not read any other file under <ROUNDS_DIR>/ or <GATE_DIR>/.
+
+The header must be `AXIS: correctness | LENS: skeptic`.
+
+<REPORT FORMAT — paste verbatim from references/finding-format.md, from
+`## Flag a finding only when all of these are true` to the end: the flagging
+bar, the header lines, the finding-entry format, the P0–P3 definitions, and
+the `No findings.` sentinel.>
+
+DELIVERY
+Write the findings file FIRST. Only then report back with exactly this command
+(it is already expanded, run it as-is):
+
+hc send <PARENT_ADDRESS> "GATE-CORRECTNESS-SKEPTIC DONE: <n> new finding(s). Findings: <GATE_FINDINGS_PATH>"
 
 Then stop.
 ```
@@ -195,15 +277,36 @@ Then stop.
 ## Checklist before dispatching
 
 - [ ] the intent is written, and names what is out of scope
-- [ ] the lens text is pasted in full, and the axis text with it
+- [ ] all six ingredients are present: intent, full lens text, full axis text,
+      exact scope diff, project rules + verified test command, delivery clause
 - [ ] the report-format block was pasted from `finding-format.md` verbatim
-- [ ] baseline sha exists and resolves
-- [ ] the findings path is `<ROUNDS_DIR>/round-<N>/<axis>-<lens>.md`, and
-      that directory holds nothing from an earlier round
+- [ ] round 1 names both `<BASE>` and `<SNAP>` (or the base commit and tree
+      snapshot); later rounds name `<PREVIOUS_SNAP>` and `<CURRENT_SNAP>`
+- [ ] both tree ids exist and resolve, and the exact two-object diff is non-empty
+      before dispatch
+- [ ] the findings path is `$RUN_DIR/round-<N>/<axis>-<lens>.md`, and that
+      directory holds nothing from an earlier round
 - [ ] the delivery command's tag is `<AXIS>-<LENS>`, so two Skeptics in
       one panel cannot deliver under the same label
 - [ ] the previous round's single file is named explicitly, and the packet says
       it is the only file under `<ROUNDS_DIR>/` the reviewer may read
+- [ ] round 2+ includes controller-issued Finding IDs and their prior
+      Rulings/Resolutions; it tells the reviewer never to invent IDs
 - [ ] the test command was verified to run, not just read
 - [ ] the parent address is expanded
 - [ ] the `hc send` command is spelled exactly as shown
+
+## Integration Gate packet checklist
+
+- [ ] the run changed code and delta convergence already ended the normal rounds
+- [ ] the scope is the cumulative original base to final snapshot:
+      `git diff <BASE> <FINAL_SNAP>`, never a single delta
+- [ ] the complete preflight-verified test command is pasted and run; targeted
+      tests may supplement but never replace the complete test command
+- [ ] one `Skeptic@Correctness` reviewer, preferably fresh; freshness is
+      disclosed as `FRESHNESS: FRESH` or `FRESHNESS: REUSED`
+- [ ] prior Resolutions carry controller-issued Finding IDs and include OPEN
+      findings; context is not a verdict
+- [ ] the report header is `AXIS: correctness | LENS: skeptic`; new findings
+      enter a normal round under the appropriate axis
+- [ ] the report is imported with `import-gate-report`, not as a Round or Axis
