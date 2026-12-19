@@ -173,6 +173,9 @@ jobs:
             echo "add-agent.sh overwrote an existing template" >&2; exit 1
           fi
 
+      - name: Run-local domain state
+        run: python -m unittest discover -s tests/run_state -p 'test_*.py' -v
+
       - name: Model identity — captured formats and acceptance scenario 4
         run: python -m unittest discover -s tests/model_identity -p tests.py -v
 

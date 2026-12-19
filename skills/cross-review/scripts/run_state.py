@@ -1,0 +1,826 @@
+#!/usr/bin/env python3
+"""Run-local Finding/Observation state for cross-review.
+
+Standard library only. The agent remains the controller; this module owns
+mechanical persistence and validation.
+"""
+
+import argparse
+from copy import deepcopy
+from datetime import datetime, timezone
+from functools import wraps
+import hashlib
+import json
+import os
+from pathlib import Path
+import re
+import subprocess
+import sys
+import tempfile
+import uuid
+
+
+SCHEMA_VERSION = 1
+_RUN_ID = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]*$")
+_FINDING = re.compile(r"^\[(P[0-3])\]\s+(.+)\s+-\s+(.+):(\d+)\s*$")
+_AXES = {"correctness", "spec", "standards", "undeclared"}
+_LENSES = {"skeptic", "architect", "minimalist", "undeclared"}
+_AXIS_LABELS = (("correctness", "Correctness"), ("spec", "Spec"), ("standards", "Standards"))
+_EXPORT_AXES = _AXIS_LABELS + (("undeclared", "Undeclared"),)
+_VERDICTS = {"accepted", "rejected", "deferred"}
+_RESOLUTIONS = {"OPEN", "PARTIAL", "NOT_FIXED", "FIXED"}
+
+
+class ReportFormatError(ValueError):
+    """Reviewer Markdown does not satisfy the reviewer finding contract."""
+
+
+def _parse_report(raw):
+    try:
+        text = raw.decode("utf-8")
+    except UnicodeDecodeError as error:
+        raise ReportFormatError("report is not UTF-8") from error
+    lines = text.splitlines()
+    header = {"axis": "undeclared", "lens": "undeclared", "covered": "", "not_covered": ""}
+    body_start = 0
+    if lines and lines[0].startswith("AXIS:"):
+        if len(lines) < 3 or not lines[1].startswith("COVERED:") or not lines[2].startswith("NOT COVERED:"):
+            raise ReportFormatError("incomplete axis/lens header")
+        axis_lens = lines[0].split("|")
+        if len(axis_lens) != 2 or not axis_lens[1].strip().startswith("LENS:"):
+            raise ReportFormatError("malformed axis/lens header")
+        header = {
+            "axis": axis_lens[0][5:].strip(),
+            "lens": axis_lens[1].strip()[5:].strip(),
+            "covered": lines[1][8:].strip(),
+            "not_covered": lines[2][12:].strip(),
+        }
+        if header["axis"] not in _AXES or header["lens"] not in _LENSES:
+            raise ReportFormatError("unknown axis or lens")
+        body_start = 3
+
+    entries = []
+    current = None
+    saw_no_findings = False
+    for line in lines[body_start:]:
+        match = _FINDING.fullmatch(line)
+        if match:
+            current = {
+                "severity": match.group(1),
+                "title": match.group(2).strip(),
+                "location": {"path": match.group(3), "line": int(match.group(4))},
+                "evidence_lines": [],
+            }
+            entries.append(current)
+        elif re.match(r"^\[P[^]]*\]", line):
+            raise ReportFormatError(f"malformed finding entry: {line}")
+        elif line.strip() == "No findings.":
+            saw_no_findings = True
+        elif current is not None:
+            current["evidence_lines"].append(line)
+    if saw_no_findings and entries:
+        raise ReportFormatError("report contains both findings and 'No findings.'")
+    if not entries and not saw_no_findings:
+        raise ReportFormatError("report has neither finding entries nor 'No findings.'")
+    for entry in entries:
+        entry["evidence"] = "\n".join(entry.pop("evidence_lines")).strip()
+        if not entry["evidence"]:
+            raise ReportFormatError(f"finding has no evidence: {entry['title']}")
+    return header, entries
+
+
+def _header_prefix(raw):
+    """Best-effort coverage labels for a malformed report; never guesses."""
+    header = {"axis": "undeclared", "lens": "undeclared", "covered": "", "not_covered": ""}
+    try:
+        lines = raw.decode("utf-8").splitlines()
+    except UnicodeDecodeError:
+        return header
+    if len(lines) >= 3 and lines[0].startswith("AXIS:") and "| LENS:" in lines[0]:
+        axis, lens = lines[0].split("|", 1)
+        axis = axis[5:].strip()
+        lens = lens.strip()[5:].strip()
+        header.update({
+            "axis": axis if axis in _AXES else "undeclared",
+            "lens": lens if lens in _LENSES else "undeclared",
+            "covered": lines[1][8:].strip() if lines[1].startswith("COVERED:") else "",
+            "not_covered": lines[2][12:].strip() if lines[2].startswith("NOT COVERED:") else "",
+        })
+    return header
+
+
+def _atomic_write_bytes(path, content):
+    """Replace *path* atomically, leaving the old file intact on failure."""
+    path = Path(path)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    descriptor, temporary = tempfile.mkstemp(
+        dir=path.parent, prefix=f".{path.name}.", suffix=".tmp",
+    )
+    try:
+        with os.fdopen(descriptor, "wb") as handle:
+            handle.write(content)
+            handle.flush()
+            os.fsync(handle.fileno())
+        os.replace(temporary, path)
+    except BaseException:
+        try:
+            os.unlink(temporary)
+        except FileNotFoundError:
+            pass
+        raise
+
+
+def _json_bytes(data):
+    return (json.dumps(data, indent=2, sort_keys=True) + "\n").encode("utf-8")
+
+
+def _transactional(method):
+    """Roll back memory as well as disk when an atomic state write fails."""
+    @wraps(method)
+    def guarded(self, *args, **kwargs):
+        previous = deepcopy(self._data)
+        try:
+            return method(self, *args, **kwargs)
+        except BaseException:
+            self._data = previous
+            raise
+    return guarded
+
+
+class RunState:
+    """A single run's structured state, persisted below its git directory."""
+
+    def __init__(self, run_dir, data):
+        self.run_dir = Path(run_dir)
+        self._data = data
+
+    @property
+    def data(self):
+        """Return a snapshot so callers cannot mutate persisted state directly."""
+        return deepcopy(self._data)
+
+    def _save(self):
+        _atomic_write_bytes(self.run_dir / "run.json", _json_bytes(self._data))
+
+    @classmethod
+    def initialize(cls, repository, original_base, original_snapshot, run_id=None):
+        repository = Path(repository).resolve()
+        result = subprocess.run(
+            ("git", "-C", str(repository), "rev-parse", "--absolute-git-dir"),
+            check=True, capture_output=True, text=True,
+        )
+        git_dir = Path(result.stdout.strip()).resolve()
+        runs_dir = git_dir / "cross-review" / "runs"
+        runs_dir.mkdir(parents=True, exist_ok=True)
+
+        requested_id = run_id is not None
+        while True:
+            candidate = run_id or (
+                datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%S%fZ")
+                + "-"
+                + uuid.uuid4().hex[:12]
+            )
+            if not _RUN_ID.fullmatch(candidate):
+                raise ValueError("run ID must contain only letters, digits, '.', '_' or '-'")
+            run_dir = runs_dir / candidate
+            try:
+                run_dir.mkdir()
+                break
+            except FileExistsError:
+                if requested_id:
+                    raise
+
+        data = {
+            "schema_version": SCHEMA_VERSION,
+            "run_id": candidate,
+            "original_base": original_base,
+            "original_snapshot": original_snapshot,
+            "snapshots": {
+                "original_base": original_base,
+                "original_snapshot": original_snapshot,
+            },
+            "model_records": [],
+            "reports": [],
+            "observations": [],
+            "findings": [],
+            "rulings": [],
+            "authorizations": [],
+            "resolutions": [],
+            "rounds": [],
+            "gate_result": {"status": "NOT RUN"},
+            "next_observation_id": 1,
+            "next_finding_id": 1,
+            "next_authorization_id": 1,
+        }
+        state = cls(run_dir, data)
+        try:
+            state._save()
+        except BaseException:
+            run_dir.rmdir()
+            raise
+        return state
+
+    def _next_id(self, kind, prefix):
+        key = f"next_{kind}_id"
+        value = self._data[key]
+        self._data[key] = value + 1
+        return f"{prefix}{value:04d}"
+
+    def _report(self, report_id):
+        for report in self._data["reports"]:
+            if report["id"] == report_id:
+                return report
+        return None
+
+    def _observation(self, observation_id):
+        for observation in self._data["observations"]:
+            if observation["id"] == observation_id:
+                return observation
+        raise ValueError(f"unknown observation: {observation_id}")
+
+    def _finding(self, finding_id):
+        for finding in self._data["findings"]:
+            if finding["id"] == finding_id:
+                return finding
+        raise ValueError(f"unknown finding: {finding_id}")
+
+    @_transactional
+    def record_incomplete(
+        self, reviewer, round_number, axis, lens, kind, reason, raw=None, header=None,
+    ):
+        """Record absent or unusable evidence without turning it into a clean review."""
+        if kind not in {"missing", "malformed", "timeout"}:
+            raise ValueError(f"unknown incomplete reason: {kind}")
+        if axis not in _AXES or lens not in _LENSES:
+            raise ValueError("unknown axis or lens")
+        if not reviewer or not reason:
+            raise ValueError("reviewer and incomplete reason are required")
+        if not isinstance(round_number, int) or round_number < 1:
+            raise ValueError("round must be a positive integer")
+        if raw is not None and not isinstance(raw, bytes):
+            raise TypeError("raw report must be bytes")
+        header = header or {"covered": "", "not_covered": ""}
+        digest_input = (
+            reviewer.encode("utf-8") + b"\0" + str(round_number).encode()
+            + b"\0" + kind.encode() + b"\0" + reason.encode("utf-8") + b"\0" + (raw or b"")
+        )
+        report_id = f"R{hashlib.sha256(digest_input).hexdigest()[:16]}"
+        existing = self._report(report_id)
+        if existing is not None:
+            return deepcopy(existing)
+        relative_path = None
+        raw_sha256 = None
+        if raw is not None:
+            relative_path = Path(f"round-{round_number}") / f"report-{report_id}.md"
+            _atomic_write_bytes(self.run_dir / relative_path, raw)
+            raw_sha256 = hashlib.sha256(raw).hexdigest()
+        observation_id = self._next_id("observation", "O")
+        observation = {
+            "id": observation_id,
+            "report_id": report_id,
+            "reviewer": reviewer,
+            "round": round_number,
+            "axis": axis,
+            "lens": lens,
+            "covered": header.get("covered", ""),
+            "not_covered": header.get("not_covered", ""),
+            "severity": None,
+            "title": f"Incomplete reviewer evidence: {kind}",
+            "location": None,
+            "evidence": reason,
+            "validity": "incomplete",
+            "incomplete_reason": kind,
+            "raw_path": relative_path.as_posix() if relative_path else None,
+            "raw_sha256": raw_sha256,
+        }
+        self._data["observations"].append(observation)
+        report = {
+            "id": report_id,
+            "reviewer": reviewer,
+            "round": round_number,
+            "axis": axis,
+            "lens": lens,
+            "covered": header.get("covered", ""),
+            "not_covered": header.get("not_covered", ""),
+            "status": "incomplete",
+            "incomplete_reason": kind,
+            "error": reason,
+            "raw_path": observation["raw_path"],
+            "raw_sha256": raw_sha256,
+            "observation_ids": [observation_id],
+        }
+        self._data["reports"].append(report)
+        for round_state in self._data["rounds"]:
+            if round_state["round"] == round_number:
+                round_state["report_ids"].append(report_id)
+                break
+        else:
+            self._data["rounds"].append({"round": round_number, "report_ids": [report_id]})
+        self._data["rounds"].sort(key=lambda item: item["round"])
+        self._save()
+        return deepcopy(report)
+
+    @_transactional
+    def import_report(self, reviewer, round_number, raw):
+        """Preserve and parse one reviewer Markdown report."""
+        if not isinstance(raw, bytes):
+            raise TypeError("raw report must be bytes")
+        if not isinstance(round_number, int) or round_number < 1:
+            raise ValueError("round must be a positive integer")
+        if not reviewer:
+            raise ValueError("reviewer is required")
+        try:
+            header, entries = _parse_report(raw)
+        except ReportFormatError as error:
+            header = _header_prefix(raw)
+            return self.record_incomplete(
+                reviewer, round_number, header["axis"], header["lens"],
+                "malformed", str(error), raw=raw, header=header,
+            )
+        digest = hashlib.sha256(
+            reviewer.encode("utf-8") + b"\0" + str(round_number).encode() + b"\0" + raw
+        ).hexdigest()
+        report_id = f"R{digest[:16]}"
+        existing = self._report(report_id)
+        if existing is not None:
+            return deepcopy(existing)
+        relative_path = Path(f"round-{round_number}") / f"report-{report_id}.md"
+        _atomic_write_bytes(self.run_dir / relative_path, raw)
+
+        observation_ids = []
+        for entry in entries:
+            observation_id = self._next_id("observation", "O")
+            observation_ids.append(observation_id)
+            self._data["observations"].append({
+                "id": observation_id,
+                "report_id": report_id,
+                "reviewer": reviewer,
+                "round": round_number,
+                **header,
+                **entry,
+                "validity": "valid",
+                "raw_path": relative_path.as_posix(),
+                "raw_sha256": hashlib.sha256(raw).hexdigest(),
+            })
+        report = {
+            "id": report_id,
+            "reviewer": reviewer,
+            "round": round_number,
+            **header,
+            "status": "complete",
+            "raw_path": relative_path.as_posix(),
+            "raw_sha256": hashlib.sha256(raw).hexdigest(),
+            "observation_ids": observation_ids,
+        }
+        self._data["reports"].append(report)
+        for round_state in self._data["rounds"]:
+            if round_state["round"] == round_number:
+                round_state["report_ids"].append(report_id)
+                break
+        else:
+            self._data["rounds"].append({"round": round_number, "report_ids": [report_id]})
+        self._data["rounds"].sort(key=lambda item: item["round"])
+        self._save()
+        return deepcopy(report)
+
+    @_transactional
+    def create_finding(self, observation_ids):
+        """Create a controller-owned identity for the supplied observations."""
+        observation_ids = list(dict.fromkeys(observation_ids))
+        if not observation_ids:
+            raise ValueError("a finding needs at least one observation")
+        for observation_id in observation_ids:
+            if self._observation(observation_id)["validity"] != "valid":
+                raise ValueError("incomplete observations cannot become findings")
+        owners = {
+            finding["id"]: finding
+            for finding in self._data["findings"]
+            if any(item in finding["observation_ids"] for item in observation_ids)
+        }
+        if len(owners) == 1 and all(
+            item in next(iter(owners.values()))["observation_ids"]
+            for item in observation_ids
+        ):
+            return deepcopy(next(iter(owners.values())))
+        if owners:
+            raise ValueError("observations already belong to different findings")
+        finding = {
+            "id": self._next_id("finding", "F"),
+            "observation_ids": [],
+            "source_finding_ids": [],
+            "split_reason": None,
+            "split_observation_ids": None,
+            "merged_into": None,
+            "merge_reason": None,
+        }
+        self._data["findings"].append(finding)
+        self._associate(finding, observation_ids)
+        self._save()
+        return deepcopy(finding)
+
+    def _associate(self, finding, observation_ids):
+        for other in self._data["findings"]:
+            if other["id"] == finding["id"]:
+                continue
+            other["observation_ids"] = [
+                item for item in other["observation_ids"] if item not in observation_ids
+            ]
+        for observation_id in observation_ids:
+            self._observation(observation_id)
+            if observation_id not in finding["observation_ids"]:
+                finding["observation_ids"].append(observation_id)
+
+    @_transactional
+    def associate(self, finding_id, observation_ids):
+        """Re-associate observations without changing their immutable content."""
+        finding = self._finding(finding_id)
+        self._associate(finding, list(dict.fromkeys(observation_ids)))
+        self._save()
+        return deepcopy(finding)
+
+    @_transactional
+    def merge_findings(self, target_id, source_ids, reason):
+        """Merge by re-association, retaining source identities and observations."""
+        if not reason:
+            raise ValueError("a merge reason is required")
+        target = self._finding(target_id)
+        source_ids = list(dict.fromkeys(source_ids))
+        if not source_ids or target_id in source_ids:
+            raise ValueError("merge sources must be non-empty and differ from the target")
+        sources = [self._finding(item) for item in source_ids]
+        if all(
+            source["merged_into"] == target_id and source["merge_reason"] == reason
+            for source in sources
+        ):
+            return deepcopy(target)
+        for source in sources:
+            if source["merged_into"] is not None:
+                raise ValueError(f"finding already merged: {source['id']}")
+        for source in sources:
+            self._associate(target, source["observation_ids"])
+            source["merged_into"] = target_id
+            source["merge_reason"] = reason
+            if source["id"] not in target["source_finding_ids"]:
+                target["source_finding_ids"].append(source["id"])
+        self._save()
+        return deepcopy(target)
+
+    @_transactional
+    def split_finding(self, source_id, observation_ids, reason):
+        """Split observations to a fresh ID linked to the source and reason."""
+        if not reason:
+            raise ValueError("a split reason is required")
+        observation_ids = list(dict.fromkeys(observation_ids))
+        if not observation_ids:
+            raise ValueError("a split needs at least one observation")
+        for finding in self._data["findings"]:
+            if (
+                finding["source_finding_ids"] == [source_id]
+                and finding["split_reason"] == reason
+                and finding["split_observation_ids"] == observation_ids
+            ):
+                return deepcopy(finding)
+        source = self._finding(source_id)
+        if any(item not in source["observation_ids"] for item in observation_ids):
+            raise ValueError("split observations must belong to the source finding")
+        finding = {
+            "id": self._next_id("finding", "F"),
+            "observation_ids": [],
+            "source_finding_ids": [source_id],
+            "split_reason": reason,
+            "split_observation_ids": observation_ids,
+            "merged_into": None,
+            "merge_reason": None,
+        }
+        self._data["findings"].append(finding)
+        self._associate(finding, observation_ids)
+        self._save()
+        return deepcopy(finding)
+
+    @_transactional
+    def record_ruling(self, finding_id, axis, verdict, reason):
+        """Record the controller's independent ruling for one finding and axis."""
+        self._finding(finding_id)
+        if axis not in {name for name, _ in _AXIS_LABELS}:
+            raise ValueError(f"unknown ruling axis: {axis}")
+        if verdict not in _VERDICTS:
+            raise ValueError(f"unknown ruling verdict: {verdict}")
+        if not reason:
+            raise ValueError("a ruling reason is required")
+        for ruling in self._data["rulings"]:
+            if ruling["finding_id"] == finding_id and ruling["axis"] == axis:
+                ruling.update({"verdict": verdict, "reason": reason})
+                break
+        else:
+            self._data["rulings"].append({
+                "finding_id": finding_id,
+                "axis": axis,
+                "verdict": verdict,
+                "reason": reason,
+            })
+        self._save()
+        return deepcopy(next(
+            item for item in self._data["rulings"]
+            if item["finding_id"] == finding_id and item["axis"] == axis
+        ))
+
+    @_transactional
+    def record_authorization(self, finding_ids, paths, intent):
+        """Record user permission for current accepted findings and exact paths."""
+        finding_ids = sorted(set(finding_ids))
+        paths = sorted(set(paths))
+        if not finding_ids or not paths or any(not path for path in paths):
+            raise ValueError("authorization findings and modification paths are required")
+        if not intent:
+            raise ValueError("authorization intent is required")
+        for finding_id in finding_ids:
+            self._finding(finding_id)
+            if not any(
+                ruling["finding_id"] == finding_id and ruling["verdict"] == "accepted"
+                for ruling in self._data["rulings"]
+            ):
+                raise ValueError("authorization requires an accepted finding")
+        for authorization in self._data["authorizations"]:
+            if (
+                authorization["finding_ids"] == finding_ids
+                and authorization["paths"] == paths
+                and authorization["intent"] == intent
+            ):
+                return deepcopy(authorization)
+        authorization = {
+            "id": self._next_id("authorization", "A"),
+            "finding_ids": finding_ids,
+            "paths": paths,
+            "intent": intent,
+        }
+        self._data["authorizations"].append(authorization)
+        self._save()
+        return deepcopy(authorization)
+
+    @_transactional
+    def record_resolution(self, finding_id, status, evidence, snapshot):
+        """Record controller-confirmed, snapshot-backed resolution evidence."""
+        self._finding(finding_id)
+        if status not in _RESOLUTIONS:
+            raise ValueError(f"unknown resolution: {status}")
+        if not evidence or not snapshot:
+            raise ValueError("resolution evidence and snapshot are required")
+        if not any(
+            item["finding_id"] == finding_id and item["verdict"] == "accepted"
+            for item in self._data["rulings"]
+        ):
+            raise ValueError("only an accepted finding can have a resolution")
+        for resolution in self._data["resolutions"]:
+            if resolution["finding_id"] == finding_id:
+                resolution.update({"status": status, "evidence": evidence, "snapshot": snapshot})
+                break
+        else:
+            self._data["resolutions"].append({
+                "finding_id": finding_id,
+                "status": status,
+                "evidence": evidence,
+                "snapshot": snapshot,
+            })
+        self._save()
+        return deepcopy(next(
+            item for item in self._data["resolutions"]
+            if item["finding_id"] == finding_id
+        ))
+
+    def export_json(self):
+        """Return the stable machine-readable state used by later evaluation."""
+        return _json_bytes(self._data).decode("utf-8")
+
+    def export_markdown(self):
+        """Return an axis-first report without changing reviewer Markdown."""
+        observations = {item["id"]: item for item in self._data["observations"]}
+        rulings = {
+            (item["finding_id"], item["axis"]): item for item in self._data["rulings"]
+        }
+        resolutions = {item["finding_id"]: item for item in self._data["resolutions"]}
+        merged_ids = {
+            item["id"] for item in self._data["findings"] if item["merged_into"] is not None
+        }
+        accepted_ids = {
+            item["finding_id"] for item in self._data["rulings"]
+            if item["verdict"] == "accepted" and item["finding_id"] not in merged_ids
+        }
+        lines = [
+            "# Cross-review report",
+            "",
+            f"Run: {self._data['run_id']}",
+            f"Original base: {self._data['original_base']}",
+            f"Original snapshot: {self._data['original_snapshot']}",
+            f"Accepted findings: {len(accepted_ids)}",
+            "",
+        ]
+        associated = {
+            observation_id
+            for finding in self._data["findings"]
+            for observation_id in finding["observation_ids"]
+        }
+        for axis, label in _EXPORT_AXES:
+            lines.extend([f"## {label}", ""])
+            axis_rulings = [item for item in self._data["rulings"] if item["axis"] == axis]
+            incomplete_reports = [
+                item for item in self._data["reports"]
+                if item["axis"] == axis and item["status"] == "incomplete"
+            ]
+            if any(item["verdict"] == "accepted" for item in axis_rulings):
+                verdict = "FAIL"
+            elif incomplete_reports:
+                verdict = "INCOMPLETE"
+            elif any(item["verdict"] == "deferred" for item in axis_rulings):
+                verdict = "DEFERRED"
+            elif axis_rulings:
+                verdict = "PASS"
+            else:
+                verdict = "NOT RULED"
+            lines.extend([f"Axis verdict: {verdict}", ""])
+            for report in incomplete_reports:
+                lines.extend([
+                    f"Coverage: INCOMPLETE — {report['reviewer']}: "
+                    f"{report['incomplete_reason']} ({report['error']})",
+                    "",
+                ])
+            for finding in self._data["findings"]:
+                axis_observations = [
+                    observations[item] for item in finding["observation_ids"]
+                    if observations[item]["axis"] == axis
+                ]
+                if not axis_observations:
+                    continue
+                lines.extend([
+                    f"### {finding['id']} — {axis_observations[0]['title']}",
+                    "",
+                ])
+                ruling = rulings.get((finding["id"], axis))
+                if ruling:
+                    lines.append(f"Ruling: {ruling['verdict'].upper()} — {ruling['reason']}")
+                else:
+                    lines.append("Ruling: NOT RULED")
+                resolution = resolutions.get(finding["id"])
+                if resolution:
+                    lines.append(
+                        f"Resolution: {resolution['status']} — {resolution['evidence']} "
+                        f"(snapshot: {resolution['snapshot']})"
+                    )
+                lines.extend(["", "Observations:", ""])
+                for observation in axis_observations:
+                    location = observation["location"]
+                    lines.append(
+                        f"- {observation['id']} — {observation['reviewer']}, "
+                        f"round {observation['round']}, {observation['lens']}, "
+                        f"{observation['severity']}, {location['path']}:{location['line']}"
+                    )
+                    for evidence_line in observation["evidence"].splitlines():
+                        lines.append(f"  {evidence_line}")
+                lines.append("")
+            unassociated = [
+                item for item in self._data["observations"]
+                if item["validity"] == "valid"
+                and item["axis"] == axis and item["id"] not in associated
+            ]
+            if unassociated:
+                lines.extend(["### Unassociated observations", ""])
+                for observation in unassociated:
+                    lines.append(f"- {observation['id']} — {observation['title']}")
+                lines.append("")
+        return "\n".join(lines).rstrip() + "\n"
+
+    @classmethod
+    def load(cls, run_dir):
+        run_dir = Path(run_dir)
+        with (run_dir / "run.json").open(encoding="utf-8") as handle:
+            data = json.load(handle)
+        if data.get("schema_version") != SCHEMA_VERSION:
+            raise ValueError("unsupported run.json schema version")
+        return cls(run_dir, data)
+
+
+def _parser():
+    parser = argparse.ArgumentParser(description=__doc__)
+    commands = parser.add_subparsers(dest="command", required=True)
+
+    initialize = commands.add_parser("init", help="initialize a unique run directory")
+    initialize.add_argument("--repo", default=".")
+    initialize.add_argument("--base", required=True)
+    initialize.add_argument("--snapshot", required=True)
+    initialize.add_argument("--run-id")
+
+    def run_command(name, help_text):
+        command = commands.add_parser(name, help=help_text)
+        command.add_argument("--run-dir", required=True)
+        return command
+
+    import_report = run_command("import-report", "import reviewer Markdown bytes")
+    import_report.add_argument("--reviewer", required=True)
+    import_report.add_argument("--round", type=int, required=True)
+    import_report.add_argument("--report", required=True, help="file path, or - for stdin")
+
+    incomplete = run_command("incomplete", "record missing, malformed, or timed-out evidence")
+    incomplete.add_argument("--reviewer", required=True)
+    incomplete.add_argument("--round", type=int, required=True)
+    incomplete.add_argument("--axis", choices=sorted(_AXES), required=True)
+    incomplete.add_argument("--lens", choices=sorted(_LENSES), required=True)
+    incomplete.add_argument("--kind", choices=("missing", "malformed", "timeout"), required=True)
+    incomplete.add_argument("--reason", required=True)
+    incomplete.add_argument("--report", help="optional raw output file, or - for stdin")
+
+    create = run_command("create-finding", "create a controller-owned Finding")
+    create.add_argument("--observation", nargs="+", required=True)
+
+    associate = run_command("associate", "associate Observations with a Finding")
+    associate.add_argument("--finding", required=True)
+    associate.add_argument("--observation", nargs="+", required=True)
+
+    merge = run_command("merge", "merge Findings by Observation re-association")
+    merge.add_argument("--target", required=True)
+    merge.add_argument("--source", nargs="+", required=True)
+    merge.add_argument("--reason", required=True)
+
+    split = run_command("split", "split Observations into a fresh Finding")
+    split.add_argument("--source", required=True)
+    split.add_argument("--observation", nargs="+", required=True)
+    split.add_argument("--reason", required=True)
+
+    ruling = run_command("rule", "record a per-axis controller Ruling")
+    ruling.add_argument("--finding", required=True)
+    ruling.add_argument("--axis", choices=("correctness", "spec", "standards"), required=True)
+    ruling.add_argument("--verdict", choices=sorted(_VERDICTS), required=True)
+    ruling.add_argument("--reason", required=True)
+
+    authorization = run_command("authorize", "record a scoped Fix Authorization")
+    authorization.add_argument("--finding", nargs="+", required=True)
+    authorization.add_argument("--path", nargs="+", required=True)
+    authorization.add_argument("--intent", required=True)
+
+    resolution = run_command("resolve", "record a controller-confirmed Resolution")
+    resolution.add_argument("--finding", required=True)
+    resolution.add_argument("--status", choices=sorted(_RESOLUTIONS), required=True)
+    resolution.add_argument("--evidence", required=True)
+    resolution.add_argument("--snapshot", required=True)
+
+    export = run_command("export", "export stable JSON or axis-first Markdown")
+    export.add_argument("--format", choices=("json", "markdown"), required=True)
+    export.add_argument("--output", default="-", help="output path, or - for stdout")
+    return parser
+
+
+def _read_raw(path):
+    if path == "-":
+        return sys.stdin.buffer.read()
+    return Path(path).read_bytes()
+
+
+def _print_json(value):
+    sys.stdout.write(_json_bytes(value).decode("utf-8"))
+
+
+def main(argv=None):
+    args = _parser().parse_args(argv)
+    if args.command == "init":
+        state = RunState.initialize(args.repo, args.base, args.snapshot, args.run_id)
+        print(state.run_dir)
+        return 0
+
+    state = RunState.load(args.run_dir)
+    if args.command == "import-report":
+        result = state.import_report(args.reviewer, args.round, _read_raw(args.report))
+    elif args.command == "incomplete":
+        raw = _read_raw(args.report) if args.report else None
+        result = state.record_incomplete(
+            args.reviewer, args.round, args.axis, args.lens,
+            args.kind, args.reason, raw=raw,
+        )
+    elif args.command == "create-finding":
+        result = state.create_finding(args.observation)
+    elif args.command == "associate":
+        result = state.associate(args.finding, args.observation)
+    elif args.command == "merge":
+        result = state.merge_findings(args.target, args.source, args.reason)
+    elif args.command == "split":
+        result = state.split_finding(args.source, args.observation, args.reason)
+    elif args.command == "rule":
+        result = state.record_ruling(args.finding, args.axis, args.verdict, args.reason)
+    elif args.command == "authorize":
+        result = state.record_authorization(args.finding, args.path, args.intent)
+    elif args.command == "resolve":
+        result = state.record_resolution(
+            args.finding, args.status, args.evidence, args.snapshot,
+        )
+    elif args.command == "export":
+        content = state.export_json() if args.format == "json" else state.export_markdown()
+        if args.output == "-":
+            sys.stdout.write(content)
+        else:
+            _atomic_write_bytes(args.output, content.encode("utf-8"))
+        return 0
+    else:
+        raise ValueError(f"unknown command: {args.command}")
+    _print_json(result)
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
