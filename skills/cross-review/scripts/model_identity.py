@@ -6,7 +6,8 @@ import copy
 import json
 from pathlib import Path
 import sys
-import tempfile
+
+import shared
 
 
 EVIDENCE_ERRORS = (OSError, ValueError, KeyError, TypeError, json.JSONDecodeError)
@@ -267,21 +268,7 @@ def main(argv=None):
         result = declare(load_json(args.panel), registry_version, families)
         payload = (json.dumps(result, indent=2, sort_keys=True) + "\n").encode("utf-8")
         if args.output:
-            output = Path(args.output)
-            temporary = None
-            try:
-                with tempfile.NamedTemporaryFile(
-                    dir=output.parent,
-                    prefix=f".{output.name}.",
-                    suffix=".tmp",
-                    delete=False,
-                ) as stream:
-                    temporary = Path(stream.name)
-                    stream.write(payload)
-                temporary.replace(output)
-            finally:
-                if temporary is not None:
-                    temporary.unlink(missing_ok=True)
+            shared.atomic_write_bytes(args.output, payload)
         else:
             sys.stdout.buffer.write(payload)
     except (OSError, ValueError, KeyError, TypeError, json.JSONDecodeError) as error:

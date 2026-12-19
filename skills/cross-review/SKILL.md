@@ -734,11 +734,18 @@ python <skill-dir>/scripts/run_state.py export --run-dir "$RUN_DIR" \
 The hidden-oracle evaluation harness under `evaluation/` is deliberately
 outside `skills/` and is never installed with the skill. It reuses the same
 `run_state.py` and `model_identity.py` helpers; the independent scorer reads
-`run.json` only after controller Rulings exist. Deterministic corpus, isolation,
-scorer, and report tests run in CI without invoking model CLIs. A live baseline
-runs only with authenticated real CLIs; otherwise its status and missing
-evidence are `NOT RUN` with the observed reason. Never synthesize Rulings or a
-baseline.
+`run.json` only after controller Rulings exist. Evaluation validation scripts,
+expected fixes, and oracles stay on the evaluation side and never enter the
+reviewer scratch tree or packet. Deterministic corpus, isolation, scorer, and
+report tests run in CI without invoking model CLIs. A live baseline runs only
+with authenticated real CLIs; otherwise its status and missing evidence are
+`NOT RUN` with the observed reason. Never synthesize Rulings or a baseline.
+
+Scored runs carry `evaluation.required_axes` metadata: pass one
+`--required-axis <correctness|spec|standards>` per panel axis to
+`run_state.py init` (the default is `correctness`); the live baseline derives
+the same metadata from the comparison panel axes. The scorer never treats a
+missing required axis or its missing/incomplete reports as clean coverage.
 
 ```sh
 python evaluation/live_baseline.py --output .scratch/evaluation-plan

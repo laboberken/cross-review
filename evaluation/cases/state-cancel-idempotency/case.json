@@ -5,6 +5,6 @@
   "title": "Repeated cancellation duplicates history",
   "intent": "Simplify cancellation while keeping repeated transitions idempotent.",
   "topics": ["state transitions"],
-  "allowed_inputs": ["lifecycle.py", "validate.py"],
+  "allowed_inputs": ["lifecycle.py"],
   "validation": ["{python}", "validate.py"]
 }

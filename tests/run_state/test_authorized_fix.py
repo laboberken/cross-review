@@ -1,10 +1,12 @@
 """Acceptance scenarios 5 and 6: review-only and explicitly authorized fixes."""
 
 from pathlib import Path
+import os
 import subprocess
 import sys
 import tempfile
 import unittest
+import uuid
 
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -20,14 +22,54 @@ class AuthorizedFixTests(unittest.TestCase):
         self.addCleanup(self.temp.cleanup)
         self.repo = Path(self.temp.name) / "repo"
         self.repo.mkdir()
-        subprocess.run(
-            ("git", "init", "-q", "."), cwd=self.repo, check=True,
+        self.git("init", "-q", ".")
+        self.git("config", "user.email", "authorized@example.invalid")
+        self.git("config", "user.name", "authorized-fixture")
+        self.base_files = {
+            "orders.py": "def total():\n    return 0\n",
+            "billing.py": "def refund():\n    return 0\n",
+        }
+        for name, text in self.base_files.items():
+            self.write(name, text)
+        self.git("add", "-A")
+        self.git("commit", "-qm", "base")
+        self.base = self.git("rev-parse", "HEAD")
+        self.snap = self.snapshot()
+
+    def git(self, *arguments):
+        return subprocess.run(
+            ("git",) + arguments, cwd=self.repo, check=True,
             capture_output=True, text=True,
-        )
+        ).stdout.strip()
+
+    def write(self, name, text):
+        path = self.repo / name
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(text, encoding="utf-8")
+
+    def snapshot(self):
+        index = Path(self.temp.name) / f"index-{uuid.uuid4().hex}"
+        env = os.environ.copy()
+        env["GIT_INDEX_FILE"] = str(index)
+        try:
+            subprocess.run(
+                ("git", "read-tree", "HEAD"), cwd=self.repo, env=env,
+                check=True, capture_output=True, text=True,
+            )
+            subprocess.run(
+                ("git", "add", "-A"), cwd=self.repo, env=env,
+                check=True, capture_output=True, text=True,
+            )
+            return subprocess.run(
+                ("git", "write-tree"), cwd=self.repo, env=env,
+                check=True, capture_output=True, text=True,
+            ).stdout.strip()
+        finally:
+            index.unlink(missing_ok=True)
 
     def initialize(self, run_id="authorized-fix-run", **kwargs):
         return run_state.RunState.initialize(
-            self.repo, "base-tree", "snapshot-tree", run_id=run_id, **kwargs,
+            self.repo, self.base, self.snap, run_id=run_id, **kwargs,
         )
 
     def accepted_finding(self, state, title, reviewer="reviewer-a"):
@@ -80,8 +122,8 @@ class AuthorizedFixTests(unittest.TestCase):
 
     def test_default_and_fix_without_selection_leave_source_unchanged(self):
         source = self.repo / "orders.py"
-        source.write_bytes(b"def total():\n    return 0\n")
         before = source.read_bytes()
+        snap = self.snapshot()
         status_before = subprocess.run(
             ("git", "status", "--porcelain"), cwd=self.repo, check=True,
             capture_output=True, text=True,
@@ -91,8 +133,8 @@ class AuthorizedFixTests(unittest.TestCase):
             with self.subTest(run_id=run_id):
                 command = [
                     sys.executable, str(SCRIPTS / "run_state.py"), "init",
-                    "--repo", str(self.repo), "--base", "base-tree",
-                    "--snapshot", "snapshot-tree", "--run-id", run_id,
+                    "--repo", str(self.repo), "--base", self.base,
+                    "--snapshot", snap, "--run-id", run_id,
                 ]
                 if fix:
                     command.append("--fix")
@@ -121,10 +163,10 @@ class AuthorizedFixTests(unittest.TestCase):
             )
         with self.assertRaisesRegex(ValueError, "review-only"):
             review_only.record_resolution(
-                review_only_finding["id"], "FIXED", "unauthorized edit", "fixed-tree",
+                review_only_finding["id"], "FIXED", "unauthorized edit", self.snap,
             )
         opened = review_only.record_resolution(
-            review_only_finding["id"], "OPEN", "awaiting authorization", "snapshot-tree",
+            review_only_finding["id"], "OPEN", "awaiting authorization", self.snap,
         )
         self.assertEqual(opened["status"], "OPEN")
 
@@ -137,31 +179,93 @@ class AuthorizedFixTests(unittest.TestCase):
 
         with self.assertRaisesRegex(ValueError, "authorization"):
             state.record_resolution(
-                selected["id"], "FIXED", "missing selection", "fixed-tree",
+                selected["id"], "FIXED", "missing selection", self.snap,
             )
         with self.assertRaisesRegex(ValueError, "changed paths are required"):
             state.record_resolution(
-                selected["id"], "FIXED", "unrecorded scope", "fixed-tree",
+                selected["id"], "FIXED", "unrecorded scope", self.snap,
                 authorization_id=authorization["id"],
             )
+        self.write("billing.py", "def refund():\n    return 1\n")
+        billing_snap = self.snapshot()
         with self.assertRaisesRegex(ValueError, "outside authorized paths"):
             state.record_resolution(
-                selected["id"], "FIXED", "expanded scope", "expanded-tree",
+                selected["id"], "FIXED", "expanded scope", billing_snap,
                 authorization_id=authorization["id"], changed_paths=["billing.py"],
             )
         with self.assertRaisesRegex(ValueError, "not authorized"):
             state.record_resolution(
-                later["id"], "FIXED", "later finding", "later-tree",
+                later["id"], "FIXED", "later finding", billing_snap,
+                authorization_id=authorization["id"], changed_paths=["billing.py"],
+            )
+        with self.assertRaisesRegex(ValueError, "actual snapshot diff"):
+            state.record_resolution(
+                selected["id"], "FIXED", "lying changed paths", billing_snap,
                 authorization_id=authorization["id"], changed_paths=["orders.py"],
             )
 
+        self.write("billing.py", self.base_files["billing.py"])
+        self.write("orders.py", "def total():\n    return 1\n")
+        fixed_snap = self.snapshot()
         resolved = state.record_resolution(
-            selected["id"], "FIXED", "regression test passes", "fixed-tree",
+            selected["id"], "FIXED", "regression test passes", fixed_snap,
             authorization_id=authorization["id"], changed_paths=["orders.py"],
         )
         self.assertEqual(resolved["status"], "FIXED")
         self.assertEqual(resolved["authorization_id"], authorization["id"])
         self.assertEqual(resolved["changed_paths"], ["orders.py"])
+        self.assertEqual(resolved["snapshot"], fixed_snap)
+
+    def test_snapshot_validation_and_real_changed_paths_require_new_authorization(self):
+        with self.assertRaisesRegex(ValueError, "existing git tree"):
+            run_state.RunState.initialize(
+                self.repo, "forged-base", self.snap, run_id="forged-base-init",
+            )
+        with self.assertRaisesRegex(ValueError, "existing git tree"):
+            run_state.RunState.initialize(
+                self.repo, self.base, "orders.py", run_id="forged-snap-init",
+            )
+
+        state = self.initialize("strict-scope", fix=True)
+        finding = self.accepted_finding(state, "Strict scope defect")
+        authorization = state.record_authorization(
+            [finding["id"]], ["orders.py"], "fix only orders.py",
+        )
+        with self.assertRaisesRegex(ValueError, "existing git tree"):
+            state.record_resolution(
+                finding["id"], "FIXED", "forged snapshot", "fixed-tree",
+                authorization_id=authorization["id"], changed_paths=["orders.py"],
+            )
+
+        self.write("billing.py", "def refund():\n    return 1\n")
+        billing_snap = self.snapshot()
+        with self.assertRaisesRegex(ValueError, "actual snapshot diff"):
+            state.record_resolution(
+                finding["id"], "FIXED", "path mismatch", billing_snap,
+                authorization_id=authorization["id"], changed_paths=["orders.py"],
+            )
+        with self.assertRaisesRegex(ValueError, "outside authorized paths"):
+            state.record_resolution(
+                finding["id"], "FIXED", "unauthorized path", billing_snap,
+                authorization_id=authorization["id"], changed_paths=["billing.py"],
+            )
+        self.assertEqual(
+            ["OPEN"], [item["status"] for item in state.data["resolutions"]],
+        )
+        self.assertEqual(self.snap, state.data["resolutions"][0]["snapshot"])
+        self.assertEqual(self.snap, state.data["current_snapshot"])
+
+        expanded = state.record_authorization(
+            [finding["id"]], ["orders.py", "billing.py"],
+            "fix orders.py and billing.py",
+        )
+        self.assertNotEqual(authorization["id"], expanded["id"])
+        resolved = state.record_resolution(
+            finding["id"], "PARTIAL", "billing changed under new scope", billing_snap,
+            authorization_id=expanded["id"], changed_paths=["billing.py"],
+        )
+        self.assertEqual("PARTIAL", resolved["status"])
+        self.assertEqual("billing.py", resolved["changed_paths"][0])
 
     def test_partial_fix_reports_progress_and_leaves_unselected_findings_open(self):
         state = self.initialize("partial-fix", fix=True)
@@ -171,16 +275,20 @@ class AuthorizedFixTests(unittest.TestCase):
             [selected["id"]], ["orders.py"], "fix only the selected defect",
         )
 
+        self.write("orders.py", "def total():\n    return 1\n")
+        partial_snap = self.snapshot()
         state.record_resolution(
-            selected["id"], "PARTIAL", "one reproduced case remains", "partial-tree",
+            selected["id"], "PARTIAL", "one reproduced case remains", partial_snap,
             authorization_id=authorization["id"], changed_paths=["orders.py"],
         )
         partial = state.export_markdown()
         self.assertTrue(partial.endswith("FIX LOOP COMPLETE — 0 of 2 fixed\n"), partial)
         self.assertIn("Resolution: PARTIAL", partial)
 
+        self.write("orders.py", "def total():\n    return 2\n")
+        fixed_snap = self.snapshot()
         state.record_resolution(
-            selected["id"], "FIXED", "all reproduced cases pass", "fixed-tree",
+            selected["id"], "FIXED", "all reproduced cases pass", fixed_snap,
             authorization_id=authorization["id"], changed_paths=["orders.py"],
         )
         markdown = state.export_markdown()

@@ -11,15 +11,23 @@ tempting-but-correct traps. Together they cover money, state transitions, spec
 omissions, and out-of-scope changes. Each case owns:
 
 - `base/` and `changed/` source trees;
-- `case.json`, with intent, an explicit input allowlist, and validation argv;
-- `validate.py`, an executable standard-library validation;
+- `case.json`, with intent, an explicit reviewer-visible input allowlist, and
+  validation argv;
+- `validate.py`, an executable standard-library validation kept on the
+  evaluation side;
 - `oracle.json`, a frozen set of underlying findings and expected fixes.
 
-The runner copies only allowlisted files into a new temporary git repository,
-commits the base, and leaves the changed tree as `git diff <base>`. Oracles,
-expected fixes, sibling cases, and evaluation code are not copied. This is
-physical file isolation for the review input, not a claim that an unrestricted
-local agent is an OS security sandbox.
+The runner copies only allowlisted base/changed files into a new temporary git
+repository, commits the base, and snapshots the changed tree as a separate tree
+object through a throwaway index, leaving the working tree changed. Reviewers
+see the exact two-object `git diff <BASE> <SNAP>` and never a single-object diff.
+Oracles, expected fixes, validations, sibling cases, and evaluation code are not
+copied into scratch, and the packet never names or asks reviewers to run
+`validate.py`. Validation runs through the evaluation-side helper
+`runner.run_validation(case_dir)` in a separate hidden temporary directory;
+scoring uses the hidden oracle only after the review. This is physical file
+isolation for the review input, not a claim that an unrestricted local agent is
+an OS security sandbox.
 
 Run deterministic corpus, isolation, scorer, comparison, and live-policy tests:
 
@@ -89,9 +97,13 @@ An oracle match needs a valid matching Observation and an accepted Ruling on
 that Observation's axis. Cross-axis corroboration of one Finding is one TP.
 Accepted unmatched Findings are FPs. Rejected or unmatched oracle findings are
 FNs. Missing/malformed/timeout evidence and required-axis `NOT RUN` are counted
-as incomplete, never clean. Results also carry secondary per-axis
-`axis_metrics`; aggregated summaries retain model provenance and repetition
-variance.
+as incomplete, never clean. The run must declare valid `required_axes` metadata
+(produced by `run_state.py init --required-axis` and by the live baseline from
+the comparison panel's axes; `comparison.json` pins them per panel), and every
+required axis needs complete covering reports; missing metadata, invalid or
+incomplete reports, or uncovered/NOT RUN required axes never score COMPLETE.
+Results also carry secondary per-axis `axis_metrics`; aggregated summaries
+retain model provenance and repetition variance.
 
 Retain every repetition and its variance in JSON and Markdown:
 

@@ -5,6 +5,6 @@
   "title": "Refund adjustment can produce a negative charge",
   "intent": "Inline a refund calculation while preserving non-negative money results.",
   "topics": ["money"],
-  "allowed_inputs": ["invoice.py", "validate.py"],
+  "allowed_inputs": ["invoice.py"],
   "validation": ["{python}", "validate.py"]
 }

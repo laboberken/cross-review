@@ -251,15 +251,17 @@ both the read-only contract and that agent's launch line.
 
 The repository-only `evaluation/` tree is deliberately outside `skills/` and is
 never installed by `npx`. It holds twelve isolated cases with allowlisted
-inputs, executable validation, and frozen hidden oracles; an independent
-scorer reads run JSON only after controller Rulings exist. The primary
-comparison holds controller, intent, scope, packet, axes/lenses, and panel size
-fixed while changing reviewer family, with equal-size same-family and
-cross-model panels, a separate single-reviewer cost baseline, at least three
-repetitions, and per-run variance plus model provenance. A live baseline is
-`NOT RUN` with its observed reason unless authenticated real CLIs are
-available; it is never synthesized. See
-[`evaluation/README.md`](evaluation/README.md).
+reviewer inputs, evaluation-side executable validation, and frozen hidden
+oracles; validation scripts, expected fixes, and oracles never enter the
+reviewer scratch repo or packet, which reviews the two-object BASE/SNAP diff.
+An independent scorer reads run JSON only after controller Rulings exist and
+requires complete coverage of declared required axes. The primary comparison
+holds controller, intent, scope, packet, axes/lenses, and panel size fixed while
+changing reviewer family, with equal-size same-family and cross-model panels, a
+separate single-reviewer cost baseline, at least three repetitions, and per-run
+variance plus model provenance. A live baseline is `NOT RUN` with its observed
+reason unless authenticated real CLIs are available; it is never synthesized.
+See [`evaluation/README.md`](evaluation/README.md).
 
 ## Safety valves
 

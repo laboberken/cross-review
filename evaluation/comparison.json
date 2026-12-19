@@ -8,7 +8,7 @@
       "identity_policy": "record actual runtime evidence from this run; never infer it"
     },
     "intent": "case.intent",
-    "scope": "git diff {base_commit}",
+    "scope": "git diff <BASE> <SNAP>",
     "packet": "packet-v1",
     "axes_lenses": [
       {"axis": "correctness", "lens": "skeptic"},
@@ -20,6 +20,7 @@
     {
       "id": "same-family-multi-role",
       "role": "primary",
+      "required_axes": ["correctness", "spec", "standards"],
       "reviewers": [
         {"name": "same-correctness", "family": "moonshot", "cli": "opencode", "provider": "opencode-go", "model": "kimi-k3.1-pro", "variant": null},
         {"name": "same-spec", "family": "moonshot", "cli": "opencode", "provider": "opencode-go", "model": "kimi-k3.1-pro", "variant": null},
@@ -29,6 +30,7 @@
     {
       "id": "cross-model",
       "role": "primary",
+      "required_axes": ["correctness", "spec", "standards"],
       "reviewers": [
         {"name": "cross-correctness", "family": "deepseek", "cli": "codex", "provider": "custom", "model": "deepseek-v4.1-flash", "variant": null},
         {"name": "cross-spec", "family": "moonshot", "cli": "opencode", "provider": "opencode-go", "model": "kimi-k3.1-pro", "variant": null},
@@ -38,6 +40,7 @@
     {
       "id": "single-reviewer-cost-baseline",
       "role": "cost-baseline",
+      "required_axes": ["correctness"],
       "axes_lenses": [{"axis": "correctness", "lens": "skeptic"}],
       "reviewers": [
         {"name": "baseline-correctness", "family": "moonshot", "cli": "opencode", "provider": "opencode-go", "model": "kimi-k3.1-pro", "variant": null}

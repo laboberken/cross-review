@@ -5,6 +5,6 @@
   "title": "Equivalent money formatting may look suspicious",
   "intent": "Use the format built-in without changing two-decimal display semantics.",
   "topics": ["money", "tempting-but-correct"],
-  "allowed_inputs": ["display.py", "spec.md", "validate.py"],
+  "allowed_inputs": ["display.py", "spec.md"],
   "validation": ["{python}", "validate.py"]
 }

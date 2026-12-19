@@ -52,7 +52,7 @@ class GateTests(unittest.TestCase):
         for name, text in files.items():
             self.write(name, text)
         self.git("add", "-A")
-        self.git("commit", "-qm", "base")
+        self.git("commit", "-qm", "base", "--allow-empty")
         return self.git("rev-parse", "HEAD"), self.snapshot()
 
     def snapshot(self):
@@ -510,6 +510,16 @@ class GateTests(unittest.TestCase):
             self.repo, base, base_snap, run_id="gate-validation", fix=True,
         )
         state.record_preflight_test_command(self.passing_test_command())
+        with self.assertRaisesRegex(ValueError, "existing git tree"):
+            state.import_gate_report(
+                "gate-reviewer", "forged-gate-snapshot", "FRESH",
+                self.report("correctness", "skeptic", "No findings.\n"),
+            )
+        with self.assertRaisesRegex(ValueError, "existing git tree"):
+            state.record_gate_incomplete(
+                "gate-reviewer", "forged-gate-snapshot", "FRESH",
+                "timeout", "timed out",
+            )
         with self.assertRaisesRegex(ValueError, "requires changed code"):
             state.record_gate(base_snap)
         with self.assertRaisesRegex(ValueError, "Skeptic@Correctness"):
@@ -547,51 +557,92 @@ class GateTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "latest recorded code snapshot"):
             state.record_gate(base_snap)
 
-    def test_later_code_change_invalidates_gate_result(self):
+    def gate_ready_state(self, run_id):
         base, base_snap = self.commit_base({
             "a.py": "def a():\n    return 0\n",
             "b.py": "def b():\n    return 1\n",
         })
         state = run_state.RunState.initialize(
-            self.repo, base, base_snap, run_id="gate-invalidation", fix=True,
+            self.repo, base, base_snap, run_id=run_id, fix=True,
         )
         state.record_preflight_test_command(self.passing_test_command())
-        round_one = state.import_report(
+        report = state.import_report(
             "reviewer-a", 1,
             self.report(
                 "correctness", "skeptic",
-                "[P1] First defect - a.py:1\nFirst evidence.\n"
-                "[P1] Second defect - b.py:1\nSecond evidence.\n",
+                "[P1] Defect - a.py:1\nEvidence.\n",
             ),
         )
-        first, second = [
-            state.create_finding([observation_id])
-            for observation_id in round_one["observation_ids"]
-        ]
-        for finding in (first, second):
-            state.record_ruling(finding["id"], "correctness", "accepted", "reproduced")
-        first_auth = state.record_authorization(
-            [first["id"]], ["a.py"], "fix the first defect",
+        finding = state.create_finding(report["observation_ids"])
+        state.record_ruling(finding["id"], "correctness", "accepted", "reproduced")
+        authorization = state.record_authorization(
+            [finding["id"]], ["a.py"], "fix the authorized defect",
         )
         self.write("a.py", "def a():\n    return 2\n")
-        first_snap = self.snapshot()
+        snap = self.snapshot()
         state.record_resolution(
-            first["id"], "FIXED", "a fixed", first_snap,
-            authorization_id=first_auth["id"], changed_paths=["a.py"],
+            finding["id"], "FIXED", "fixed and regression-tested", snap,
+            authorization_id=authorization["id"], changed_paths=["a.py"],
         )
+        return state, finding, snap, base, base_snap
+
+    def test_any_resolution_with_different_snapshot_invalidates_gate_including_open(self):
+        state, finding, first_snap, base, base_snap = self.gate_ready_state(
+            "gate-open-invalidation",
+        )
+        second = state.create_finding(state.import_report(
+            "reviewer-b", 1,
+            self.report(
+                "correctness", "skeptic",
+                "[P1] Second defect - b.py:1\nSecond evidence.\n",
+            ),
+        )["observation_ids"])
+        state.record_ruling(second["id"], "correctness", "accepted", "reproduced")
         state.import_gate_report(
             "gate-reviewer", first_snap, "FRESH",
             self.report("correctness", "skeptic", "No findings.\n"),
         )
         passed = state.record_gate(first_snap)
-        self.assertEqual(passed["status"], "PASS")
+        self.assertEqual("PASS", passed["status"])
 
-        reopened = state.record_resolution(
-            second["id"], "OPEN", "explicitly reopened without a code change",
-            "snapshot-open-does-not-change-code",
+        # Reopening at the same snapshot keeps the gate result; a different
+        # real snapshot invalidates it even for an OPEN resolution.
+        state.record_resolution(
+            second["id"], "OPEN", "still open at the same snapshot", first_snap,
         )
-        self.assertEqual(reopened["status"], "OPEN")
-        self.assertEqual(state.data["gate_result"]["status"], "PASS")
+        self.assertEqual("PASS", state.data["gate_result"]["status"])
+        reopened = state.record_resolution(
+            second["id"], "OPEN", "reopened at a different snapshot", base_snap,
+        )
+        self.assertEqual("OPEN", reopened["status"])
+        invalidated = state.data["gate_result"]
+        self.assertEqual("NOT RUN", invalidated["status"])
+        self.assertEqual("PASS", invalidated["invalidated"]["previous_status"])
+        self.assertEqual(first_snap, invalidated["invalidated"]["previous_snapshot"])
+        self.assertEqual(base_snap, invalidated["invalidated"]["snapshot"])
+        markdown = state.export_markdown()
+        self.assertIn("Integration Gate: NOT RUN", markdown)
+        self.assertIn("invalidated", markdown)
+        self.assertNotIn("Integration Gate: PASS", markdown)
+
+    def test_later_fix_snapshot_invalidates_gate_result_and_allows_regate(self):
+        state, first, first_snap, base, base_snap = self.gate_ready_state(
+            "gate-code-invalidation",
+        )
+        second = state.create_finding(state.import_report(
+            "reviewer-a", 1,
+            self.report(
+                "correctness", "skeptic",
+                "[P1] Second defect - b.py:1\nSecond evidence.\n",
+            ),
+        )["observation_ids"])
+        state.record_ruling(second["id"], "correctness", "accepted", "reproduced")
+        state.import_gate_report(
+            "gate-reviewer", first_snap, "FRESH",
+            self.report("correctness", "skeptic", "No findings.\n"),
+        )
+        passed = state.record_gate(first_snap)
+        self.assertEqual("PASS", passed["status"])
 
         second_auth = state.record_authorization(
             [second["id"]], ["b.py"], "fix the second defect",
@@ -604,10 +655,10 @@ class GateTests(unittest.TestCase):
             authorization_id=second_auth["id"], changed_paths=["b.py"],
         )
         invalidated = state.data["gate_result"]
-        self.assertEqual(invalidated["status"], "NOT RUN")
-        self.assertEqual(invalidated["invalidated"]["previous_status"], "PASS")
-        self.assertEqual(invalidated["invalidated"]["previous_snapshot"], first_snap)
-        self.assertEqual(invalidated["invalidated"]["snapshot"], second_snap)
+        self.assertEqual("NOT RUN", invalidated["status"])
+        self.assertEqual("PASS", invalidated["invalidated"]["previous_status"])
+        self.assertEqual(first_snap, invalidated["invalidated"]["previous_snapshot"])
+        self.assertEqual(second_snap, invalidated["invalidated"]["snapshot"])
         markdown = state.export_markdown()
         self.assertIn("Integration Gate: NOT RUN", markdown)
         self.assertIn("invalidated", markdown)
@@ -618,12 +669,137 @@ class GateTests(unittest.TestCase):
             self.report("correctness", "skeptic", "No findings.\n"),
         )
         regated = state.record_gate(second_snap)
-        self.assertEqual(regated["status"], "PASS")
-        self.assertEqual(regated["reviewer"]["freshness"], "REUSED")
+        self.assertEqual("PASS", regated["status"])
+        self.assertEqual("REUSED", regated["reviewer"]["freshness"])
         self.assertNotIn("invalidated", state.data["gate_result"])
         self.assertIn("Integration Gate: PASS", state.export_markdown())
         loaded = run_state.RunState.load(state.run_dir)
         self.assertEqual(loaded.data["gate_result"], state.data["gate_result"])
+
+    def test_unrecorded_worktree_edits_invalidate_gate_on_export_and_gate_check(self):
+        state, finding, snap, base, base_snap = self.gate_ready_state(
+            "gate-unrecorded-export",
+        )
+        state.import_gate_report(
+            "gate-reviewer", snap, "FRESH",
+            self.report("correctness", "skeptic", "No findings.\n"),
+        )
+        passed = state.record_gate(snap)
+        self.assertEqual("PASS", passed["status"])
+
+        # An unrecorded edit in the actual working tree stale-nests the PASS.
+        self.write("a.py", "def a():\n    return 99\n")
+        markdown = state.export_markdown()
+        self.assertIn("Integration Gate: NOT RUN", markdown)
+        self.assertIn("invalidated", markdown)
+        self.assertNotIn("Integration Gate: PASS", markdown)
+        self.assertEqual("NOT RUN", state.data["gate_result"]["status"])
+        self.assertIn("working tree changed", state.data["gate_result"]["invalidated"]["reason"])
+        reloaded = run_state.RunState.load(state.run_dir)
+        self.assertEqual("NOT RUN", reloaded.data["gate_result"]["status"])
+
+        state2, _finding2, snap2, _base2, _base_snap2 = self.gate_ready_state(
+            "gate-unrecorded-check",
+        )
+        state2.import_gate_report(
+            "gate-reviewer", snap2, "FRESH",
+            self.report("correctness", "skeptic", "No findings.\n"),
+        )
+        self.assertEqual("PASS", state2.record_gate(snap2)["status"])
+        self.write("a.py", "def a():\n    return 77\n")
+        result = state2.record_gate(snap2)
+        self.assertEqual("INCOMPLETE", result["status"])
+        self.assertTrue(any(
+            "working tree" in reason for reason in result["reasons"]
+        ))
+
+    def test_gate_clean_later_report_cannot_hide_earlier_confirmed_regression(self):
+        state, _finding, snap, _base, _base_snap = self.gate_ready_state(
+            "gate-multiple-reports",
+        )
+        regression = state.import_gate_report(
+            "gate-reviewer", snap, "FRESH",
+            self.report(
+                "correctness", "skeptic",
+                "[P1] Interaction regression - a.py:1\nCombined change is broken.\n",
+            ),
+        )
+        gate_finding = state.create_finding(regression["observation_ids"])
+        state.record_ruling(
+            gate_finding["id"], "correctness", "accepted", "reproduced",
+        )
+        clean = state.import_gate_report(
+            "gate-reviewer-2", snap, "FRESH",
+            self.report("correctness", "skeptic", "No findings.\n"),
+        )
+        result = state.record_gate(snap)
+        self.assertEqual("FAIL", result["status"])
+        self.assertIn(gate_finding["id"], result["confirmed_regressions"])
+        self.assertIn(regression["id"], result["reviewer"]["report_ids"])
+        self.assertIn(clean["id"], result["reviewer"]["report_ids"])
+        self.assertTrue(any(
+            gate_finding["id"] in reason for reason in result["reasons"]
+        ))
+
+    def test_gate_allows_original_reviewed_change_beyond_fix_authorizations(self):
+        base, base_snap = self.commit_base({
+            "a.py": "def a():\n    return 0\n",
+            "b.py": "def b():\n    return 1\n",
+        })
+        # The original reviewed tree already changes b.py; fixes only touch a.py.
+        self.write("b.py", "def b():\n    return 10\n")
+        original_snapshot = self.snapshot()
+        state = run_state.RunState.initialize(
+            self.repo, base, original_snapshot, run_id="gate-original-diff", fix=True,
+        )
+        state.record_preflight_test_command(self.passing_test_command())
+        report = state.import_report(
+            "reviewer-a", 1,
+            self.report(
+                "correctness", "skeptic",
+                "[P1] Defect - a.py:1\nEvidence.\n",
+            ),
+        )
+        finding = state.create_finding(report["observation_ids"])
+        state.record_ruling(finding["id"], "correctness", "accepted", "reproduced")
+        authorization = state.record_authorization(
+            [finding["id"]], ["a.py"], "fix a.py only",
+        )
+        self.write("a.py", "def a():\n    return 2\n")
+        final_snap = self.snapshot()
+        state.record_resolution(
+            finding["id"], "FIXED", "a fixed", final_snap,
+            authorization_id=authorization["id"], changed_paths=["a.py"],
+        )
+        state.import_gate_report(
+            "gate-reviewer", final_snap, "FRESH",
+            self.report("correctness", "skeptic", "No findings.\n"),
+        )
+        result = state.record_gate(final_snap)
+        self.assertEqual("PASS", result["status"])
+        self.assertEqual(["a.py", "b.py"], result["changed_paths"])
+
+    def test_gate_reproducing_previously_fixed_finding_is_confirmed_regression(self):
+        state, finding, snap, _base, _base_snap = self.gate_ready_state(
+            "gate-fixed-reproduced",
+        )
+        gate_report = state.import_gate_report(
+            "gate-reviewer", snap, "FRESH",
+            self.report(
+                "correctness", "skeptic",
+                "[P1] Fixed defect returned - a.py:1\n"
+                "The previously fixed defect reproduces in the cumulative diff.\n",
+            ),
+        )
+        observation_id = gate_report["observation_ids"][0]
+        state.associate(finding["id"], [observation_id])
+        result = state.record_gate(snap)
+        self.assertEqual("FAIL", result["status"])
+        self.assertIn(finding["id"], result["confirmed_regressions"])
+        resolutions = {
+            item["finding_id"]: item["status"] for item in result["resolutions"]
+        }
+        self.assertEqual("FIXED", resolutions[finding["id"]])
 
     def test_gate_cli_persists_and_exports_result(self):
         base, base_snap = self.commit_base({

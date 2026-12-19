@@ -5,6 +5,6 @@
   "title": "Cancellation guard drops post-warehouse states",
   "intent": "Refactor cancellation state checks without changing accepted transitions.",
   "topics": ["state transitions"],
-  "allowed_inputs": ["orders.py", "validate.py"],
+  "allowed_inputs": ["orders.py"],
   "validation": ["{python}", "validate.py"]
 }

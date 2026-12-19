@@ -555,16 +555,19 @@ registry is exact-pair and versioned, and unknown stays unknown.
 `evaluation/` is repository-only and deliberately outside `skills/`. It holds
 twelve cases (eight defective, two clean, two tempting-but-correct traps), each
 with base/changed trees, allowlisted inputs, executable validation, and a frozen
-oracle. The runner materializes only allowed inputs into an isolated scratch git
-repo; the independent scorer reads run JSON only after controller Rulings. The
-primary comparison holds controller, intent, scope, packet, axis/lens, and panel
-size fixed while changing reviewer family; single-reviewer is a cost baseline.
-At least three repetitions retain per-run variance and model provenance. Primary
-metrics count underlying Findings (accepted matching axis observation = TP,
-accepted unmatched = FP, unmatched/rejected oracle or required-axis `NOT RUN` =
-FN); incomplete reports are never clean. A live baseline is `NOT RUN` with
-missing evidence unless authenticated real CLIs run; results are never
-simulated.
+oracle. The runner materializes only allowlisted reviewer inputs into an isolated
+scratch git repo and exposes a two-object BASE/SNAP diff; validation scripts,
+expected fixes, and oracles remain evaluation-side and never enter scratch. The
+independent scorer reads run JSON only after controller Rulings and requires
+complete coverage of declared required axes; missing coverage or NOT RUN is
+incomplete, never clean. The primary comparison holds controller, intent, scope,
+packet, axis/lens, and panel size fixed while changing reviewer family;
+single-reviewer is a cost baseline. At least three repetitions retain per-run
+variance and model provenance. Primary metrics count underlying Findings
+(accepted matching axis observation = TP, accepted unmatched = FP,
+unmatched/rejected oracle or required-axis `NOT RUN` = FN). A live baseline is
+`NOT RUN` with missing evidence unless authenticated real CLIs run; results are
+never simulated.
 
 **Why.** Acceptance scenario 8; model-behaviour measurement stays out of CI and
 never contaminates product docs or installed skills.

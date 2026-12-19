@@ -5,6 +5,7 @@ import argparse
 from datetime import datetime, timezone
 import hashlib
 import json
+import os
 from pathlib import Path
 import shutil
 import subprocess
@@ -61,13 +62,13 @@ def extract_report(cli, raw):
     return "\n".join(reports).strip()
 
 
-def build_packet(case, base_commit, assignment):
+def build_packet(case, base_commit, snapshot, assignment):
     contract = FINDING_FORMAT.read_text(encoding="utf-8")
     contract = contract[contract.index("## Flag a finding only when all of these are true"):]
     return PACKET.read_text(encoding="utf-8").format(
-        intent=case["intent"], base_commit=base_commit,
+        intent=case["intent"], base_commit=base_commit, snapshot=snapshot,
         axis=assignment["axis"], lens=assignment["lens"],
-        validation=" ".join(case["validation"]), finding_contract=contract,
+        finding_contract=contract,
     )
 
 
@@ -137,11 +138,24 @@ def _error_detail(cli, output, limit=400):
     return text.splitlines()[0].strip()[:limit]
 
 
+def _panel_required_axes(panel):
+    return list(dict.fromkeys(
+        panel.get("required_axes")
+        or [item["axis"] for item in panel["axes_lenses"]]
+    ))
+
+
+def _codex_home():
+    configured = os.environ.get("CODEX_HOME")
+    return Path(configured).expanduser() if configured else Path.home() / ".codex"
+
+
 def _planned_run(config, panel, case, repetition):
     run_id = f"{config['comparison_id']}-{panel['id']}-{case['id']}-r{repetition}"
     return {
         "comparison_id": config["comparison_id"], "panel_id": panel["id"],
         "case_id": case["id"], "repetition": repetition, "run_id": run_id,
+        "required_axes": _panel_required_axes(panel),
         "status": "NOT RUN", "reason": "execution not requested (--execute was not supplied)",
         "run_dir": None, "reviewers": [],
         "scoring": {
@@ -182,7 +196,7 @@ def _session_evidence(reviewer, raw_path, subprocess_run, evidence_dir, cwd, exe
         except (OSError, subprocess.TimeoutExpired):
             pass
     elif reviewer["cli"] == "codex" and session_id:
-        codex_home = Path.home() / ".codex"
+        codex_home = _codex_home()
         matches = sorted((codex_home / "sessions").rglob(f"*{session_id}.jsonl"))
         if len(matches) == 1:
             evidence.append({"format": "codex-session", "path": str(matches[0])})
@@ -196,8 +210,10 @@ def _execute_planned_run(config, panel, case, repetition, output, subprocess_run
         raise ValueError(f"live output already exists: {run_dir}")
     with tempfile.TemporaryDirectory(prefix="cr-live-scratch-") as temporary:
         scratch = materialize_case(ROOT / "evaluation" / "cases" / case["id"], Path(temporary) / "repo")
+        required_axes = _panel_required_axes(panel)
         state = run_state.RunState.initialize(
-            scratch.path, scratch.base_commit, "changed-working-tree", run_id=planned["run_id"],
+            scratch.path, scratch.base_commit, scratch.snapshot, run_id=planned["run_id"],
+            required_axes=required_axes,
         )
         participants = [{
             "name": panel["controller"].get("name", "controller"), "role": "controller",
@@ -208,7 +224,9 @@ def _execute_planned_run(config, panel, case, repetition, output, subprocess_run
         for reviewer, assignment in zip(panel["reviewers"], panel["axes_lenses"]):
             evidence_dir = scratch.path / ".git" / "cross-review" / "live-evidence" / reviewer["name"]
             evidence_dir.mkdir(parents=True, exist_ok=True)
-            packet = build_packet(scratch.case, scratch.base_commit, assignment)
+            packet = build_packet(
+                scratch.case, scratch.base_commit, scratch.snapshot, assignment,
+            )
             executable = executables[reviewer["cli"]]
             argv = reviewer_argv(reviewer, packet, executable)
             stdout = b""
@@ -295,7 +313,6 @@ def _execute_planned_run(config, panel, case, repetition, output, subprocess_run
                     final_run_dir / "evidence" / evidence_path.relative_to(source_evidence)
                 )
 
-    required_axes = list(dict.fromkeys(item["axis"] for item in panel["axes_lenses"]))
     axis_status = {}
     for axis in required_axes:
         statuses = [item["status"] for item in reviewer_statuses if item["axis"] == axis]

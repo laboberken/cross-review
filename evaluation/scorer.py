@@ -6,8 +6,13 @@ import json
 from pathlib import Path
 import sys
 
+ROOT = Path(__file__).resolve().parents[1]
+SCRIPTS = ROOT / "skills" / "cross-review" / "scripts"
+if str(SCRIPTS) not in sys.path:
+    sys.path.insert(0, str(SCRIPTS))
 
-AXES = {"correctness", "spec", "standards", "undeclared"}
+import provenance  # noqa: E402
+from shared import AXES, REVIEW_AXES  # noqa: E402
 
 
 def _matches(observation, finding):
@@ -19,30 +24,19 @@ def _matches(observation, finding):
     return any(term.casefold() in haystack for term in finding["match"]["terms_any"])
 
 
-def _provenance(run):
-    return {
-        "model_records": run.get("model_records", []),
-        "model_identity": run.get("model_identity"),
-        "model_identities": run.get("model_identities", []),
-    }
-
-
-def _axis_metrics(oracle, active_findings, observations, accepted, reports, evaluation):
+def _axis_metrics(
+    oracle, active_findings, observations, accepted, reports, evaluation,
+    required_axes, covered_axes,
+):
     """Secondary per-axis counts; primary metrics remain underlying findings."""
-    axes = {"correctness", "spec", "standards"}
+    axes = set(REVIEW_AXES)
     axes.update(
         observation.get("axis") for observation in observations.values()
         if observation.get("axis")
     )
     axes.update(axis for _, axis in accepted)
     axes.update(report.get("axis") for report in reports if report.get("axis"))
-    for expected in oracle["findings"]:
-        axes.update(expected.get("required_axes", []))
-    axes.update(evaluation.get("required_axes", []))
-    not_run = {
-        axis for axis in evaluation.get("required_axes", [])
-        if evaluation.get("axis_status", {}).get(axis) == "NOT RUN"
-    }
+    axes.update(required_axes)
     active_ids = {finding["id"] for finding in active_findings}
     metrics = {}
     for axis in sorted(axes):
@@ -53,8 +47,12 @@ def _axis_metrics(oracle, active_findings, observations, accepted, reports, eval
                 if (finding["id"], axis) not in accepted:
                     continue
                 for observation_id in finding.get("observation_ids", []):
-                    observation = observations[observation_id]
-                    if observation.get("validity") != "valid" or observation.get("axis") != axis:
+                    observation = observations.get(observation_id)
+                    if (
+                        observation is None
+                        or observation.get("validity") != "valid"
+                        or observation.get("axis") != axis
+                    ):
                         continue
                     if _matches(observation, expected):
                         matched_oracle_ids.add(expected["id"])
@@ -70,14 +68,17 @@ def _axis_metrics(oracle, active_findings, observations, accepted, reports, eval
             expected["id"] for expected in oracle["findings"]
             if axis in expected.get("required_axes", [])
         }
+        incomplete_count = sum(
+            1 for report in reports
+            if report.get("axis") == axis and report.get("status") != "complete"
+        )
+        if axis in required_axes and axis not in covered_axes and not incomplete_count:
+            incomplete_count = 1
         metrics[axis] = {
             "TP": len(matched_oracle_ids),
             "FP": len(accepted_on_axis - matched_finding_ids),
             "FN": len(required - matched_oracle_ids),
-            "incomplete": sum(
-                1 for report in reports
-                if report.get("status") == "incomplete" and report.get("axis") == axis
-            ) + (1 if axis in not_run else 0),
+            "incomplete": incomplete_count,
         }
     return metrics
 
@@ -86,34 +87,149 @@ def score_run(run, oracle):
     """Return primary underlying-finding metrics; never infer a clean timeout."""
     if oracle.get("schema_version") != 1 or oracle.get("frozen") is not True:
         raise ValueError("oracle must use schema 1 and be frozen")
-    observations = {item["id"]: item for item in run.get("observations", [])}
+    incomplete_units = {}
+
+    observations = {
+        item["id"]: item for item in run.get("observations", [])
+        if isinstance(item, dict) and item.get("id")
+    }
     accepted = {
         (item["finding_id"], item["axis"])
         for item in run.get("rulings", [])
-        if item.get("verdict") == "accepted"
+        if isinstance(item, dict) and item.get("verdict") == "accepted"
     }
     active_findings = [
-        item for item in run.get("findings", []) if item.get("merged_into") is None
+        item for item in run.get("findings", [])
+        if isinstance(item, dict) and item.get("merged_into") is None
     ]
     accepted_finding_ids = {
         item["id"] for item in active_findings
         if any((item["id"], axis) in accepted for axis in AXES)
     }
 
+    evaluation = run.get("evaluation", {})
+    if not isinstance(evaluation, dict):
+        incomplete_units[("metadata", "evaluation")] = "evaluation metadata is not an object"
+        evaluation = {}
+    raw_required = evaluation.get("required_axes")
+    declared_required = []
+    if not isinstance(raw_required, list) or not raw_required:
+        incomplete_units[("metadata", "required_axes")] = (
+            "required_axes metadata is missing, empty, or not a list"
+        )
+    else:
+        for axis in raw_required:
+            if not isinstance(axis, str) or axis not in REVIEW_AXES:
+                incomplete_units[("metadata", f"required_axis:{axis!r}")] = (
+                    f"invalid required axis: {axis!r}"
+                )
+            elif axis not in declared_required:
+                declared_required.append(axis)
+        if not declared_required:
+            incomplete_units[("metadata", "required_axes")] = (
+                "required_axes metadata has no valid review axes"
+            )
+    oracle_required = []
+    for expected in oracle["findings"]:
+        expected_axes = expected.get("required_axes", [])
+        if not isinstance(expected_axes, list):
+            incomplete_units[("metadata", f"oracle_required_axes:{expected.get('id')}")] = (
+                f"oracle finding {expected.get('id')} has invalid required_axes"
+            )
+            continue
+        for axis in expected_axes:
+            if not isinstance(axis, str) or axis not in REVIEW_AXES:
+                incomplete_units[("metadata", f"oracle_required_axis:{axis!r}")] = (
+                    f"oracle finding {expected.get('id')} requires invalid axis {axis!r}"
+                )
+            elif axis not in oracle_required:
+                oracle_required.append(axis)
+    required_axes = declared_required + [
+        axis for axis in oracle_required if axis not in declared_required
+    ]
+
+    raw_reports = run.get("reports", [])
+    if not isinstance(raw_reports, list):
+        incomplete_units[("metadata", "reports")] = "reports must be a list"
+        raw_reports = []
+    reports = [item for item in raw_reports if isinstance(item, dict)]
+    if len(reports) != len(raw_reports):
+        incomplete_units[("metadata", "reports")] = "reports contain non-object entries"
+    incomplete_report_ids = []
+    complete_axes = set()
+    for index, report in enumerate(reports):
+        report_id = report.get("id")
+        if not isinstance(report_id, str) or not report_id:
+            report_id = f"report-index-{index}"
+        axis = report.get("axis")
+        status = report.get("status")
+        if status == "complete":
+            if axis in REVIEW_AXES:
+                complete_axes.add(axis)
+        else:
+            incomplete_report_ids.append(report_id)
+            incomplete_units[("report", report_id)] = (
+                f"report {report_id} on {axis or 'undeclared'} axis is not complete "
+                f"(status {status!r})"
+            )
+
+    axis_status = evaluation.get("axis_status", {})
+    if not isinstance(axis_status, dict):
+        incomplete_units[("metadata", "axis_status")] = "axis_status must be an object"
+        axis_status = {}
+    not_run_axes = []
+    covered_axes = set()
+    for axis in required_axes:
+        status = axis_status.get(axis)
+        covered = axis in complete_axes
+        if status == "NOT RUN":
+            not_run_axes.append(axis)
+            incomplete_units[("axis", axis)] = f"required axis {axis} is NOT RUN"
+        elif status not in (None, "COMPLETE", "INCOMPLETE"):
+            incomplete_units[("axis", axis)] = (
+                f"required axis {axis} has invalid status {status!r}"
+            )
+        elif status == "INCOMPLETE":
+            incomplete_units[("axis", axis)] = f"required axis {axis} is INCOMPLETE"
+        elif not covered:
+            has_incomplete_report = any(
+                report.get("axis") == axis and report.get("status") != "complete"
+                for report in reports
+            )
+            if not has_incomplete_report:
+                incomplete_units[("axis", axis)] = (
+                    f"required axis {axis} has no complete covering report"
+                )
+        if (
+            covered
+            and status in (None, "COMPLETE")
+        ):
+            covered_axes.add(axis)
+    not_run_axes.sort()
+
     oracle_results = []
     true_positive_finding_ids = set()
     for expected in oracle["findings"]:
-        matching_ids = []
+        expected_axes = expected.get("required_axes", [])
+        coverage_ok = isinstance(expected_axes, list) and all(
+            axis in covered_axes for axis in expected_axes
+        )
+        raw_matching_ids = []
         for finding in active_findings:
             for observation_id in finding.get("observation_ids", []):
-                observation = observations[observation_id]
-                if observation.get("validity") != "valid" or not _matches(observation, expected):
+                observation = observations.get(observation_id)
+                if (
+                    observation is None
+                    or observation.get("validity") != "valid"
+                    or not _matches(observation, expected)
+                ):
                     continue
                 if (finding["id"], observation.get("axis")) in accepted:
-                    matching_ids.append(finding["id"])
+                    raw_matching_ids.append(finding["id"])
                     break
-        matching_ids = sorted(set(matching_ids))
-        true_positive_finding_ids.update(matching_ids)
+        raw_matching_ids = sorted(set(raw_matching_ids))
+        true_positive_finding_ids.update(raw_matching_ids)
+        matching_ids = raw_matching_ids if coverage_ok else []
         oracle_results.append({
             "oracle_id": expected["id"],
             "outcome": "TP" if matching_ids else "FN",
@@ -122,24 +238,15 @@ def score_run(run, oracle):
         })
 
     false_positive_ids = sorted(accepted_finding_ids - true_positive_finding_ids)
-    incomplete_reports = [
-        item for item in run.get("reports", []) if item.get("status") == "incomplete"
-    ]
-    evaluation = run.get("evaluation", {})
-    axis_status = evaluation.get("axis_status", {})
-    not_run_axes = sorted(
-        axis for axis in evaluation.get("required_axes", [])
-        if axis_status.get(axis) == "NOT RUN"
-    )
-    incomplete_units = {("axis", axis) for axis in not_run_axes}
-    not_run_set = set(not_run_axes)
-    for report in incomplete_reports:
-        if report.get("axis") not in not_run_set:
-            incomplete_units.add(("report", report.get("id", repr(report))))
-    reported_ids = {item.get("id") for item in incomplete_reports}
-    for observation in run.get("observations", []):
-        if observation.get("validity") == "incomplete" and observation.get("report_id") not in reported_ids:
-            incomplete_units.add(("observation", observation["id"]))
+    incomplete_report_set = set(incomplete_report_ids)
+    for observation in observations.values():
+        if (
+            observation.get("validity") != "valid"
+            and observation.get("report_id") not in incomplete_report_set
+        ):
+            incomplete_units[("observation", observation["id"])] = (
+                f"observation {observation['id']} is invalid or incomplete"
+            )
 
     false_negatives = sum(item["outcome"] == "FN" for item in oracle_results)
     result = {
@@ -155,14 +262,15 @@ def score_run(run, oracle):
         },
         "axis_metrics": _axis_metrics(
             oracle, active_findings, observations, accepted,
-            run.get("reports", []), evaluation,
+            reports, evaluation, required_axes, covered_axes,
         ),
         "oracle_results": oracle_results,
         "false_positive_finding_ids": false_positive_ids,
-        "incomplete_report_ids": [item.get("id") for item in incomplete_reports],
+        "incomplete_report_ids": incomplete_report_ids,
+        "incomplete_reasons": sorted(incomplete_units.values()),
         "not_run_axes": not_run_axes,
         "evaluation": evaluation,
-        "model_provenance": _provenance(run),
+        "model_provenance": provenance.collect_provenance(run),
     }
     return result
 
@@ -194,6 +302,8 @@ def markdown(result):
     lines.extend(["", f"False-positive findings: {', '.join(result['false_positive_finding_ids']) or 'none'}"])
     if result["not_run_axes"]:
         lines.append(f"Required axes NOT RUN: {', '.join(result['not_run_axes'])}")
+    for reason in result.get("incomplete_reasons") or []:
+        lines.append(f"- Incomplete reason: {reason}")
     lines.extend(["", "## Secondary axis metrics", ""])
     if result.get("axis_metrics"):
         lines.append("| Axis | TP | FP | FN | Incomplete |")
@@ -206,24 +316,7 @@ def markdown(result):
     else:
         lines.append("- No axis metrics.")
     lines.extend(["", "## Model provenance", ""])
-    records = result["model_provenance"]["model_records"]
-    if records:
-        for record in records:
-            requested = record.get("requested") or {}
-            actual = record.get("actual") or {}
-            lines.append(
-                f"- {record.get('name', 'participant')}: requested "
-                f"{requested.get('provider', 'unknown')}/{requested.get('model', 'unknown')}; actual "
-                f"{actual.get('provider', 'unknown')}/{actual.get('model', 'unknown')}"
-            )
-    else:
-        lines.append("- No model records in run.json; identity is UNVERIFIED.")
-    identity = result["model_provenance"].get("model_identity")
-    if identity:
-        lines.extend([
-            f"- Panel declaration: {identity.get('declaration', 'CROSS-MODEL UNVERIFIED')}",
-            f"- {identity.get('reviewer_families_line', 'REVIEWER FAMILIES: 0')}",
-        ])
+    lines.extend(provenance.markdown_lines(result["model_provenance"]))
     return "\n".join(lines) + "\n"
 
 

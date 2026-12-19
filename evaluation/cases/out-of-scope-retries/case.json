@@ -5,6 +5,6 @@
   "title": "Logging-only change reduces retry count",
   "intent": "Add request logging only. Retry behavior is explicitly unchanged and out of scope.",
   "topics": ["out-of-scope changes", "spec omissions"],
-  "allowed_inputs": ["client.py", "spec.md", "validate.py"],
+  "allowed_inputs": ["client.py", "spec.md"],
   "validation": ["{python}", "validate.py"]
 }
