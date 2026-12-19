@@ -173,6 +173,9 @@ jobs:
             echo "add-agent.sh overwrote an existing template" >&2; exit 1
           fi
 
+      - name: Run-local domain state
+        run: python -m unittest discover -s tests/run_state -p 'test_*.py' -v
+
       # `fixed` mode runs every case against the corrected module. Plain mode
       # is RED on A and B by design — the planted defects prove the tests
       # detect them — so CI asserts soundness and the process guarantees here.
