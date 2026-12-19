@@ -31,6 +31,9 @@ _VERDICTS = {"accepted", "rejected", "deferred"}
 _RESOLUTIONS = {"OPEN", "PARTIAL", "NOT_FIXED", "FIXED"}
 _GATE_FRESHNESS = {"FRESH", "REUSED"}
 _GATE_RECORDED = {"PASS", "FAIL", "INCOMPLETE"}
+_MODEL_DECLARATIONS = {
+    "CROSS-MODEL VERIFIED", "SAME-FAMILY", "CROSS-MODEL UNVERIFIED",
+}
 
 
 class ReportFormatError(ValueError):
@@ -201,6 +204,7 @@ class RunState:
             "original_snapshot": original_snapshot,
             "current_snapshot": original_snapshot,
             "preflight_test_command": None,
+            "model_identity": None,
             "snapshots": {
                 "original_base": original_base,
                 "original_snapshot": original_snapshot,
@@ -737,6 +741,63 @@ class RunState:
         self._data["reports"].append(report)
         return deepcopy(report), True
 
+    @staticmethod
+    def _validate_model_identity(result):
+        if not isinstance(result, dict):
+            raise ValueError("model identity result must be a JSON object")
+        if result.get("schema_version") != 1:
+            raise ValueError("unsupported model identity schema version")
+        declaration = result.get("declaration")
+        if declaration not in _MODEL_DECLARATIONS:
+            raise ValueError("unknown model identity declaration")
+        participants = result.get("participants")
+        if not isinstance(participants, list) or not participants:
+            raise ValueError("model identity result needs participants")
+        families = result.get("reviewer_families")
+        if not isinstance(families, list) or any(
+            not isinstance(item, str) for item in families
+        ):
+            raise ValueError("model identity reviewer_families must be strings")
+        if result.get("reviewer_families_line") != f"REVIEWER FAMILIES: {len(families)}":
+            raise ValueError("model identity reviewer_families_line is inconsistent")
+        if (
+            "reviewer_family_count" in result
+            and result["reviewer_family_count"] != len(families)
+        ):
+            raise ValueError("model identity reviewer_family_count is inconsistent")
+        roles = []
+        for participant in participants:
+            if not isinstance(participant, dict):
+                raise ValueError("model identity participant must be an object")
+            if not isinstance(participant.get("name"), str) or not participant["name"]:
+                raise ValueError("model identity participant needs a name")
+            if participant.get("role") not in {"controller", "reviewer"}:
+                raise ValueError("model identity participant role must be controller or reviewer")
+            roles.append(participant["role"])
+        if roles.count("controller") != 1 or roles.count("reviewer") < 1:
+            raise ValueError("model identity needs one controller and at least one reviewer")
+        if declaration in {"CROSS-MODEL VERIFIED", "SAME-FAMILY"} and not all(
+            participant.get("family") for participant in participants
+        ):
+            raise ValueError(
+                "known declarations require an actual family for every participant"
+            )
+        return participants
+
+    @_transactional
+    def record_model_identity(self, result):
+        """Record model_identity.py output without losing conflicts or evidence."""
+        participants = self._validate_model_identity(result)
+        if (
+            self._data.get("model_identity") == result
+            and self._data.get("model_records") == participants
+        ):
+            return deepcopy(result)
+        self._data["model_identity"] = deepcopy(result)
+        self._data["model_records"] = deepcopy(participants)
+        self._save()
+        return deepcopy(result)
+
     @_transactional
     def record_gate_incomplete(
         self, reviewer, snapshot, freshness, kind, reason,
@@ -1114,6 +1175,34 @@ class RunState:
             f"Incomplete reports: {incomplete_count}",
             "",
         ]
+        identity = self._data.get("model_identity")
+        if identity:
+            lines.extend([
+                f"Model declaration: {identity['declaration']}",
+                identity.get("reviewer_families_line", "REVIEWER FAMILIES: 0"),
+                "",
+            ])
+            for participant in self._data.get("model_records", []):
+                requested = participant.get("requested") or {}
+                actual = participant.get("actual") or {}
+                requested_label = (
+                    f"{requested.get('provider')}/{requested.get('model')}"
+                    if requested.get("provider") and requested.get("model")
+                    else "UNKNOWN"
+                )
+                actual_label = (
+                    f"{actual.get('provider')}/{actual.get('model')}"
+                    if actual.get("provider") and actual.get("model")
+                    else "UNKNOWN"
+                )
+                pair = f", {participant['pair']}" if participant.get("pair") else ""
+                lines.append(
+                    f"- {participant['name']} ({participant['role']}, "
+                    f"{participant.get('transport', 'unknown')}{pair}): "
+                    f"requested {requested_label}; actual {actual_label}; "
+                    f"family {participant.get('family') or 'UNKNOWN'}"
+                )
+            lines.append("")
         associated = {
             observation_id
             for finding in self._data["findings"]
@@ -1331,6 +1420,13 @@ def _parser():
     preflight = run_command("preflight", "record the complete preflight-verified test command")
     preflight.add_argument("--test-command", required=True)
 
+    model_identity = run_command(
+        "record-model-identity", "record a model_identity.py result",
+    )
+    model_identity.add_argument(
+        "--result", required=True, help="model identity result JSON file, or - for stdin",
+    )
+
     gate_report = run_command("import-gate-report", "import the single Integration Gate reviewer report")
     gate_report.add_argument("--reviewer", required=True)
     gate_report.add_argument("--snapshot", required=True)
@@ -1401,6 +1497,10 @@ def main(argv=None):
         )
     elif args.command == "preflight":
         result = state.record_preflight_test_command(args.test_command)
+    elif args.command == "record-model-identity":
+        result = state.record_model_identity(
+            json.loads(_read_raw(args.result).decode("utf-8"))
+        )
     elif args.command == "import-gate-report":
         result = state.import_gate_report(
             args.reviewer, args.snapshot, args.freshness, _read_raw(args.report),

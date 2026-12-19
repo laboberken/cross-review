@@ -1,5 +1,11 @@
 # Incremental re-review: three rounds, and the round that mattered
 
+> **Historical record.** Measured before the trusted cross-review protocol
+> (run-local state, BASE/SNAP tree snapshots, controller-issued Finding IDs).
+> The baseline/commit mechanics, file paths, and packet details below describe
+> that earlier version; the current controller protocol is `SKILL.md` with
+> `references/task-packet.md` and `references/finding-format.md`.
+
 The fix inherits the reviewer's mistakes. This is the measured chain that
 proves it, and the reason the second round exists.
 

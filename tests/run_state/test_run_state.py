@@ -411,6 +411,61 @@ class RunStateTests(unittest.TestCase):
         self.assertNotEqual(expanded["id"], authorization["id"])
         self.assertEqual(len(state.data["authorizations"]), 2)
 
+    def test_model_identity_result_is_recorded_idempotently_and_exported(self):
+        state = run_state.RunState.initialize(
+            self.repo, "base-tree", "snapshot-tree", run_id="model-run",
+        )
+        declaration = {
+            "schema_version": 1,
+            "registry_version": "test-v1",
+            "declaration": "CROSS-MODEL VERIFIED",
+            "reviewer_families": ["moonshot"],
+            "reviewer_family_count": 1,
+            "reviewer_families_line": "REVIEWER FAMILIES: 1",
+            "participants": [
+                {
+                    "name": "controller", "role": "controller", "transport": "L2",
+                    "requested": {"provider": "custom", "model": "deepseek-v4.1-flash", "variant": None},
+                    "actual": {"provider": "custom", "model": "deepseek-v4.1-flash", "variant": None},
+                    "family": "deepseek", "conflicts": [],
+                },
+                {
+                    "name": "reviewer-a", "role": "reviewer", "transport": "L2",
+                    "pair": "Skeptic@Correctness",
+                    "requested": {"provider": "opencode-go", "model": "kimi-k3.1-pro", "variant": None},
+                    "actual": {"provider": "opencode-go", "model": "kimi-k3.1-pro", "variant": None},
+                    "family": "moonshot", "conflicts": [],
+                },
+            ],
+        }
+        recorded = state.record_model_identity(declaration)
+        self.assertEqual(recorded, declaration)
+        before_retry = (state.run_dir / "run.json").read_bytes()
+        self.assertEqual(state.record_model_identity(declaration), declaration)
+        self.assertEqual((state.run_dir / "run.json").read_bytes(), before_retry)
+
+        data = state.data
+        self.assertEqual(data["model_records"], declaration["participants"])
+        self.assertEqual(data["model_identity"], declaration)
+        markdown = state.export_markdown()
+        self.assertIn("CROSS-MODEL VERIFIED", markdown)
+        self.assertIn("REVIEWER FAMILIES: 1", markdown)
+        self.assertIn("controller", markdown)
+        self.assertIn("reviewer-a", markdown)
+        self.assertIn("requested custom/deepseek-v4.1-flash", markdown)
+        self.assertIn("actual opencode-go/kimi-k3.1-pro", markdown)
+        self.assertIn("Skeptic@Correctness", markdown)
+
+        with self.assertRaisesRegex(ValueError, "declaration"):
+            state.record_model_identity({
+                "schema_version": 1,
+                "declaration": "MAYBE",
+                "reviewer_families": [],
+                "reviewer_families_line": "REVIEWER FAMILIES: 0",
+                "participants": [],
+            })
+        self.assertEqual(state.data["model_identity"], declaration)
+
     def test_cli_persists_retries_and_exports_json_and_markdown(self):
         script = SCRIPTS / "run_state.py"
 
