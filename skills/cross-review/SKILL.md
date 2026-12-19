@@ -127,6 +127,9 @@ dispatching, and record it in the report either way.
 **Test command.** Determine the project's test command and check it actually
 runs — `pytest` is often absent. A reviewer that cannot run tests will report
 unverified claims, and "verified" is the one word that must never be loose.
+Record the complete preflight-verified project test command once the run is
+initialized (§1); the Integration Gate (§9) runs exactly that command. Targeted
+tests may supplement but never replace the complete test command.
 
 **Model check.** Look up the reviewer candidates in `references/agents.md` and
 record requested launch metadata. Follow `references/model-identity.md` to
@@ -171,6 +174,16 @@ modification scope by itself.
 RUN_DIR=$(python <skill-dir>/scripts/run_state.py init \
   --repo . --base "$BASE" --snapshot "$SNAP")
 # review-fix only: append --fix to the init command above
+```
+
+Record the complete preflight-verified project test command in the run state.
+If no full test command can be verified, leave it unrecorded: the Integration
+Gate for changed code is then `INCOMPLETE`, never silently satisfied by a
+targeted test.
+
+```sh
+python <skill-dir>/scripts/run_state.py preflight --run-dir "$RUN_DIR" \
+  --test-command "<complete preflight-verified project test command>"
 ```
 
 The snapshot is a **tree**, not a commit: it captures the working tree exactly
@@ -573,6 +586,91 @@ did not converge
 
 A capped review is not a passing review. Say which findings were still open.
 
+## 9. Integration Gate
+
+**Any run that changed code requires the Integration Gate after delta
+convergence.** Pure review-only does not require it; a `--fix` run with no
+selection or no code change remains review-only. The gate is a
+**separate phase, not a Round or Axis**: it never appears in the rounds list,
+and it does not rerun Spec or Standards or overwrite their verdicts. Do not
+run it until the latest normal round accepts no new findings (delta converged).
+
+The gate checks the cumulative change, not the latest delta:
+
+1. Snapshot the final working tree with `snapshot-baseline.sh`; call its tree
+   `$FINAL_SNAP`. The cumulative scope is `git diff "$BASE" "$FINAL_SNAP"` —
+   the original base from §1 against the final snapshot, never a delta.
+2. The helper checks the cumulative diff and every accepted finding's recorded
+   Resolution. A gate may `PASS` with unfixed, unauthorized accepted findings
+   still `OPEN`; the report must retain them and its `FIX LOOP COMPLETE — X of
+   Y fixed` marker must not claim every finding fixed.
+3. Run the **complete preflight-verified project test command** recorded with
+   `run_state.py preflight`; the helper runs it again during `gate`.
+   Targeted tests may supplement but never replace the complete test command.
+4. Dispatch one `Skeptic@Correctness` reviewer on the cumulative diff for
+   interaction regressions, at L3/L2/L1 per the transport ladder. Prefer a
+   fresh process; reusing a reviewer from an earlier round is allowed only when
+   disclosed. Build its packet from the Integration Gate section of
+   `references/task-packet.md`, naming `$BASE`, `$FINAL_SNAP`, the complete
+   test command, and the prior resolutions.
+
+Import the gate report without adding a Round. State freshness explicitly:
+
+```sh
+python <skill-dir>/scripts/run_state.py import-gate-report --run-dir "$RUN_DIR" \
+  --reviewer <gate-reviewer-id> --snapshot "$FINAL_SNAP" \
+  --freshness FRESH --report <gate-report.md>
+# reuse an earlier-round reviewer only when disclosed:
+# --freshness REUSED
+```
+
+If the gate reviewer is missing or times out, preserve that as incomplete
+evidence; the gate result is `INCOMPLETE`, never clean:
+
+```sh
+python <skill-dir>/scripts/run_state.py gate-incomplete --run-dir "$RUN_DIR" \
+  --reviewer <gate-reviewer-id> --snapshot "$FINAL_SNAP" \
+  --freshness FRESH --kind missing --reason "<what happened>"
+```
+
+New findings from the gate enter a normal round under the appropriate axis:
+import them through the controller's normal Finding and Ruling steps
+(`create-finding`, `rule`) with their observations preserved. A confirmed
+regression (an accepted new gate finding) makes the gate `FAIL`. Do not rerun
+Spec or Standards to review gate output; rule each gate finding under its own
+axis like any other finding, and any fix requires a new Fix Authorization.
+
+Finalize the gate; the helper runs the complete test command, records its raw
+output, verifies the cumulative diff, and records resolutions:
+
+```sh
+python <skill-dir>/scripts/run_state.py gate --run-dir "$RUN_DIR" \
+  --snapshot "$FINAL_SNAP"
+```
+
+Gate results are `PASS`, `FAIL`, `INCOMPLETE`, and `NOT RUN`:
+
+- `PASS` — the complete tests pass, gate reviewer evidence is complete, and no
+  confirmed regression exists;
+- `FAIL` — the complete test command fails or a new gate finding is accepted
+  as a confirmed regression;
+- `INCOMPLETE` — tests are unavailable or timed out, the reviewer report is
+  missing, malformed, or timed out, or gate evidence/rulings are insufficient;
+- `NOT RUN` — no gate has been recorded for the current code state, including
+  review-only runs and a gate invalidated by a later code change.
+
+If the gate is `FAIL` or `INCOMPLETE`, fix the confirmed finding or obtain the
+missing evidence, then run the normal round and the gate again on a new final
+snapshot. **Any later code change invalidates the old gate result**
+automatically: the helper resets it to `NOT RUN`, records what was invalidated,
+and the gate must run again. Never reuse a stale `PASS`.
+
+The exported report shows `Integration Gate: PASS | FAIL | INCOMPLETE | NOT
+RUN`, the reviewer's `FRESHNESS: FRESH` or `FRESHNESS: REUSED` disclosure when
+the gate ran, its cumulative diff and test evidence, and the retained axis
+verdicts. A gate `PASS` is integration checked; it does not make unfixed
+accepted findings disappear.
+
 ## Never
 
 - **Never close, kill, or remove a reviewer's terminal or tab.** The user
@@ -603,6 +701,14 @@ A capped review is not a passing review. Say which findings were still open.
   saying so in the report.
 - Never infer actual model identity or family from a CLI name, requested model,
   catalog, default, OSC status, prefix, or memory.
+- Never treat the Integration Gate as a Round or Axis, and never let it rerun
+  or overwrite Spec or Standards verdicts.
+- Never let a targeted test replace the complete preflight-verified test
+  command in the Integration Gate.
+- Never reuse a gate `PASS` after a later code change; it is invalidated until
+  the gate runs again on the new final snapshot.
+- Never let a gate `PASS` hide accepted findings that remain `OPEN`, and never
+  report a gate `PASS` as every finding fixed.
 
 ## References
 

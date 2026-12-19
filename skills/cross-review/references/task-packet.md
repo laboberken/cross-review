@@ -167,6 +167,74 @@ hc send <PARENT_ADDRESS> "<AXIS>-<LENS> DONE round <N>: <n> new finding(s), <m> 
 Then stop.
 ```
 
+## Integration Gate — cumulative check
+
+Dispatched once after delta convergence when the run changed code. This is a
+separate phase, not a Round or Axis. It reviews the cumulative change from the
+original base to the final snapshot and looks for interaction regressions
+across the combined change. Use one `Skeptic@Correctness` reviewer, preferably
+fresh; a new process is `FRESHNESS: FRESH`, and reusing a reviewer from an
+earlier round is `FRESHNESS: REUSED`.
+
+```text
+You are performing the final Integration Gate for a change that has already
+been reviewed.
+
+THE INTENT
+<the same stated intent, plus what the authorized fixes changed>
+
+YOUR PAIR: Skeptic@Correctness
+<full lens and axis text from lenses.md and axes.md>
+
+SCOPE
+The original base is <BASE>. The final snapshot is <FINAL_SNAP>.
+The cumulative change under review is exactly:
+    git diff <BASE> <FINAL_SNAP>
+This is not a delta round. Review the whole cumulative change for interaction
+regressions between the changes, not only the latest delta.
+
+PROJECT RULES
+Read AGENTS.md (or CLAUDE.md) in the repository first and treat it as the
+project's standing rules.
+The complete preflight-verified test command is:
+    <TEST_COMMAND>
+Run it and paste what it printed.
+Targeted tests may supplement but never replace the complete test command.
+A failing test is a finding.
+
+PRIOR RESOLUTIONS
+<controller-confirmed Resolutions for accepted findings, including any still
+OPEN, PARTIAL, NOT FIXED, or FIXED; these are context, not verdicts>
+
+HOW TO REVIEW
+1. Inspect the cumulative diff and enough surrounding code to check how the
+   changes interact.
+2. Look for interaction regressions introduced by the combined change. Also
+   report any accepted finding that the cumulative evidence shows is not fixed.
+3. Report only new actionable findings or confirmed regressions.
+4. New findings enter a normal round under the appropriate axis; do not rerun
+   Spec or Standards to overwrite their verdicts.
+
+FINDINGS
+Write them to <GATE_FINDINGS_PATH>. That is the only file you may write.
+Do not read any other file under <ROUNDS_DIR>/ or <GATE_DIR>/.
+
+The header must be `AXIS: correctness | LENS: skeptic`.
+
+<REPORT FORMAT — paste verbatim from references/finding-format.md, from
+`## Flag a finding only when all of these are true` to the end: the flagging
+bar, the header lines, the finding-entry format, the P0–P3 definitions, and
+the `No findings.` sentinel.>
+
+DELIVERY
+Write the findings file FIRST. Only then report back with exactly this command
+(it is already expanded, run it as-is):
+
+hc send <PARENT_ADDRESS> "GATE-CORRECTNESS-SKEPTIC DONE: <n> new finding(s). Findings: <GATE_FINDINGS_PATH>"
+
+Then stop.
+```
+
 ## The adjudicator
 
 Given only the contested location, both reports, and the code. It decides; it
@@ -207,3 +275,17 @@ Then stop.
 - [ ] the test command was verified to run, not just read
 - [ ] the parent address is expanded
 - [ ] the `hc send` command is spelled exactly as shown
+
+## Integration Gate packet checklist
+
+- [ ] the run changed code and delta convergence already ended the normal rounds
+- [ ] the scope is the cumulative original base to final snapshot:
+      `git diff <BASE> <FINAL_SNAP>`, never a single delta
+- [ ] the complete preflight-verified test command is pasted and run; targeted
+      tests may supplement but never replace the complete test command
+- [ ] one `Skeptic@Correctness` reviewer, preferably fresh; freshness is
+      disclosed as `FRESHNESS: FRESH` or `FRESHNESS: REUSED`
+- [ ] controller-confirmed Resolutions are included, including OPEN findings
+- [ ] the report header is `AXIS: correctness | LENS: skeptic`; new findings
+      enter a normal round under the appropriate axis
+- [ ] the report is imported with `import-gate-report`, not as a Round or Axis
