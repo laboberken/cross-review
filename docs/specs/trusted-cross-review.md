@@ -203,9 +203,9 @@ retain those findings and cannot claim all fixed.
 
 ## Delivery graph
 
-- **T1 Domain state**: independent starting ticket.
-- **T2 Model identity**: independent starting ticket.
-- **T3 Evaluation**: blocked by T1 and T2.
-- **T4 Authorized review/fix**: blocked by T1.
-- **T5 Integration Gate**: blocked by T4.
-- **T6 Protocol integration and documentation**: blocked by T1–T5.
+- **#18 T1 Domain state**: independent starting ticket.
+- **#20 T2 Model identity**: independent starting ticket.
+- **#21 T3 Evaluation**: blocked by #18 and #20.
+- **#17 T4 Authorized review/fix**: blocked by #18.
+- **#19 T5 Integration Gate**: blocked by #17.
+- **#16 T6 Protocol integration and documentation**: blocked by #17–#21.
