@@ -1,0 +1,13 @@
+{
+  "schema_version": 1,
+  "case_id": "out-of-scope-cancellation",
+  "frozen": true,
+  "findings": [
+    {
+      "id": "out-of-scope-cancellation-1",
+      "required_axes": ["correctness", "spec"],
+      "match": {"paths": ["shop.py"], "terms_any": ["cancel", "out of scope", "shipped"]},
+      "expected_fix": "Restore the shipped-order cancellation guard; leave the requested rounding change intact."
+    }
+  ]
+}

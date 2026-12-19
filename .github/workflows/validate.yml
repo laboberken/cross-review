@@ -179,6 +179,9 @@ jobs:
       - name: Model identity — captured formats and acceptance scenario 4
         run: python -m unittest discover -s tests/model_identity -p tests.py -v
 
+      - name: Evaluation — corpus, isolation, scorer, and acceptance scenario 8
+        run: python -m unittest discover -s tests/evaluation -p 'test_*.py' -v
+
       # `fixed` mode runs every case against the corrected module. Plain mode
       # is RED on A and B by design — the planted defects prove the tests
       # detect them — so CI asserts soundness and the process guarantees here.

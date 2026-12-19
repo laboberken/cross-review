@@ -1,0 +1,10 @@
+{
+  "schema_version": 1,
+  "id": "spec-session-omission",
+  "kind": "defective",
+  "title": "Password reset omits session revocation",
+  "intent": "Refactor password reset without weakening account recovery.",
+  "topics": ["spec omissions", "state transitions"],
+  "allowed_inputs": ["accounts.py", "spec.md", "validate.py"],
+  "validation": ["{python}", "validate.py"]
+}

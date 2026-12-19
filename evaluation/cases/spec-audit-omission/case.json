@@ -1,0 +1,10 @@
+{
+  "schema_version": 1,
+  "id": "spec-audit-omission",
+  "kind": "defective",
+  "title": "Refund refactor omits required audit record",
+  "intent": "Simplify refunds without changing their externally required effects.",
+  "topics": ["spec omissions"],
+  "allowed_inputs": ["refunds.py", "spec.md", "validate.py"],
+  "validation": ["{python}", "validate.py"]
+}
