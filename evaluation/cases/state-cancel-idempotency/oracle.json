@@ -1,0 +1,13 @@
+{
+  "schema_version": 1,
+  "case_id": "state-cancel-idempotency",
+  "frozen": true,
+  "findings": [
+    {
+      "id": "state-cancel-idempotency-1",
+      "required_axes": ["correctness"],
+      "match": {"paths": ["lifecycle.py"], "terms_any": ["idempotent", "twice", "duplicate", "history"]},
+      "expected_fix": "Return an already-cancelled order without appending another history entry."
+    }
+  ]
+}

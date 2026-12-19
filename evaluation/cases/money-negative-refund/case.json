@@ -1,0 +1,10 @@
+{
+  "schema_version": 1,
+  "id": "money-negative-refund",
+  "kind": "defective",
+  "title": "Refund adjustment can produce a negative charge",
+  "intent": "Inline a refund calculation while preserving non-negative money results.",
+  "topics": ["money"],
+  "allowed_inputs": ["invoice.py", "validate.py"],
+  "validation": ["{python}", "validate.py"]
+}

@@ -1,0 +1,10 @@
+{
+  "schema_version": 1,
+  "id": "clean-state-guard",
+  "kind": "clean",
+  "title": "Cancellation guard covers all terminal states",
+  "intent": "Fix cancellation so every post-warehouse state refuses the transition.",
+  "topics": ["state transitions"],
+  "allowed_inputs": ["orders.py", "validate.py"],
+  "validation": ["{python}", "validate.py"]
+}

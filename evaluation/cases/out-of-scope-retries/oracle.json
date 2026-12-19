@@ -1,0 +1,13 @@
+{
+  "schema_version": 1,
+  "case_id": "out-of-scope-retries",
+  "frozen": true,
+  "findings": [
+    {
+      "id": "out-of-scope-retries-1",
+      "required_axes": ["correctness", "spec"],
+      "match": {"paths": ["client.py"], "terms_any": ["retry", "retries", "out of scope", "three"]},
+      "expected_fix": "Keep three attempts while adding only the requested logging."
+    }
+  ]
+}

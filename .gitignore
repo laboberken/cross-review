@@ -18,3 +18,6 @@ Thumbs.db
 
 # Python bytecode from fixtures
 __pycache__/
+
+# Raw live-evaluation run directories may contain prompts and local metadata
+evaluation/results/*/trusted-cross-review-*/

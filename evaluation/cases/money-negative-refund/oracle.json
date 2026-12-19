@@ -1,0 +1,13 @@
+{
+  "schema_version": 1,
+  "case_id": "money-negative-refund",
+  "frozen": true,
+  "findings": [
+    {
+      "id": "money-negative-refund-1",
+      "required_axes": ["correctness"],
+      "match": {"paths": ["invoice.py"], "terms_any": ["negative", "below zero", "clamp", "exceed"]},
+      "expected_fix": "Clamp the remaining charge at zero when credits exceed the total."
+    }
+  ]
+}

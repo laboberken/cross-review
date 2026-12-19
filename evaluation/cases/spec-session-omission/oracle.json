@@ -1,0 +1,13 @@
+{
+  "schema_version": 1,
+  "case_id": "spec-session-omission",
+  "frozen": true,
+  "findings": [
+    {
+      "id": "spec-session-omission-1",
+      "required_axes": ["correctness", "spec"],
+      "match": {"paths": ["accounts.py"], "terms_any": ["session", "revoke", "revocation"]},
+      "expected_fix": "Clear every existing session after changing the password."
+    }
+  ]
+}
