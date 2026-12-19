@@ -25,8 +25,14 @@ def load_case(case_dir):
         path = Path(relative)
         if path.is_absolute() or ".." in path.parts or relative != path.as_posix():
             raise ValueError(f"unsafe allowed input {relative!r}: {case['id']}")
+        if relative in {"case.json", "oracle.json", "validate.py"}:
+            raise ValueError(
+                f"evaluation artifact cannot be an allowed input: {case['id']}: {relative}"
+            )
         if not any((case_dir / tree / path).is_file() for tree in (".", "base", "changed")):
             raise ValueError(f"allowed input is absent from the case: {case['id']}: {relative}")
+    if not (case_dir / "validate.py").is_file():
+        raise ValueError(f"case has no validation script: {case['id']}")
     validation = list(case["validation"])
     if not validation:
         raise ValueError(f"case has no validation command: {case['id']}")

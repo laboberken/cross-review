@@ -22,9 +22,11 @@ verbatim, so the packet stands alone without becoming a second owner.
   only Rulings in its own axis.
 - For an accepted Finding, the controller records a **Resolution** of `OPEN`,
   `PARTIAL`, `NOT_FIXED`, or `FIXED` from snapshot-backed evidence. A
-  reviewer's FIXED / NOT FIXED / PARTIAL claim is an Observation, not a
-  Resolution; tracking a fix outside an explicit Fix Authorization is
-  rejected.
+  reviewer's FIXED / NOT FIXED / PARTIAL claim (including an UNRESOLVED row)
+  is an Observation tied to the controller-issued Finding ID, not a
+  Resolution: `import-report` records it with the reviewer, round, axis/lens,
+  and evidence while the Resolution stays controller-owned. Tracking a fix
+  outside an explicit Fix Authorization is rejected.
 - Missing, malformed, or timed-out reviewer output is incomplete evidence,
   never `No findings.`. Import it as incomplete, so axis coverage cannot look
   clean.

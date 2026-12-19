@@ -8,6 +8,11 @@ from pathlib import Path
 import statistics
 import sys
 
+if str(Path(__file__).resolve().parent) not in sys.path:
+    sys.path.insert(0, str(Path(__file__).resolve().parent))
+
+import provenance  # noqa: E402
+
 
 def summarize(results):
     grouped = defaultdict(list)
@@ -75,27 +80,8 @@ def markdown(summary):
                 f"| {metric} | {values['minimum']} | {values['maximum']} | "
                 f"{values['mean']:.6f} | {values['population_variance']:.6f} |"
             )
-        provenance = group.get("model_provenance") or {}
-        identity = provenance.get("model_identity") or {}
-        records = provenance.get("model_records") or []
         lines.extend(["", "Model provenance:", ""])
-        if identity:
-            lines.append(
-                f"- Panel declaration: {identity.get('declaration', 'CROSS-MODEL UNVERIFIED')}"
-            )
-            if identity.get("reviewer_families_line"):
-                lines.append(f"- {identity['reviewer_families_line']}")
-        if records:
-            for record in records:
-                requested = record.get("requested") or {}
-                actual = record.get("actual") or {}
-                lines.append(
-                    f"- {record.get('name', 'participant')}: requested "
-                    f"{requested.get('provider', 'unknown')}/{requested.get('model', 'unknown')}; actual "
-                    f"{actual.get('provider', 'unknown')}/{actual.get('model', 'unknown')}"
-                )
-        elif not identity:
-            lines.append("- No model records; identity is UNVERIFIED.")
+        lines.extend(provenance.markdown_lines(group.get("model_provenance") or {}))
         lines.append("")
     return "\n".join(lines).rstrip() + "\n"
 

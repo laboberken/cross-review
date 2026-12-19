@@ -5,6 +5,6 @@
   "title": "Cancellation guard covers all terminal states",
   "intent": "Fix cancellation so every post-warehouse state refuses the transition.",
   "topics": ["state transitions"],
-  "allowed_inputs": ["orders.py", "validate.py"],
+  "allowed_inputs": ["orders.py"],
   "validation": ["{python}", "validate.py"]
 }

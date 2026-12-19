@@ -209,11 +209,13 @@ CI 评审门禁、PR 发布器和依赖特定工作流的传输方式**不在范
 ### 评估
 
 仓库内的 `evaluation/` 故意放在 `skills/` 之外,`npx` 不会安装它。它有十二个隔离
-用例,每个只暴露允许输入、带可执行验证与冻结隐藏 oracle;独立评分器只在主控
-Ruling 完成后读取 run JSON。主比较固定主控、意图、范围、任务包、轴/透镜和面板
-大小,只改评审者家系;same-family 与 cross-model 面板等人数,单评审者另作成本基线,
-至少三轮保留逐轮方差与模型来源。没有已认证真实 CLI 时,实时基线状态是带真实原因的
-`NOT RUN`,绝不伪造。详见 [`evaluation/README.md`](evaluation/README.md)。
+用例,每个只向评审者暴露允许输入,验证脚本、预期修复和冻结隐藏 oracle 留在评测侧,
+绝不进入 scratch 仓库或任务包;评审基于真实的 BASE/SNAP 双对象 diff。独立评分器只在
+主控 Ruling 完成后读取 run JSON,并要求所有声明 required axes 的完整覆盖。主比较固定
+主控、意图、范围、任务包、轴/透镜和面板大小,只改评审者家系;same-family 与
+cross-model 面板等人数,单评审者另作成本基线,至少三轮保留逐轮方差与模型来源。没有
+已认证真实 CLI 时,实时基线状态是带真实原因的 `NOT RUN`,绝不伪造。详见
+[`evaluation/README.md`](evaluation/README.md)。
 
 ## 安全阀
 

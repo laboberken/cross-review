@@ -5,6 +5,6 @@
   "title": "Refund refactor omits required audit record",
   "intent": "Simplify refunds without changing their externally required effects.",
   "topics": ["spec omissions"],
-  "allowed_inputs": ["refunds.py", "spec.md", "validate.py"],
+  "allowed_inputs": ["refunds.py", "spec.md"],
   "validation": ["{python}", "validate.py"]
 }

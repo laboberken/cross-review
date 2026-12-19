@@ -23,7 +23,9 @@ jobs:
           test -f docs/adr/0001-separate-findings-from-observations.md
           test -f evaluation/README.md
           test -f skills/cross-review/scripts/run_state.py
+          test -f skills/cross-review/scripts/shared.py
           test -f skills/cross-review/scripts/model_identity.py
+          test -f evaluation/provenance.py
           test -f skills/cross-review/references/model-families.json
           test -f tests/protocol/test_protocol.py
           test -f tests/protocol/run-tests.sh
@@ -80,7 +82,7 @@ jobs:
           grep -q '^COVERED:' "$f"
           grep -q '^NOT COVERED:' "$f"
           # The header is tolerated when absent, so the contract must say so.
-          grep -qi 'axis-undeclared' "$f"
+          grep -q 'axis: undeclared' "$f"
           # The parts other harnesses depend on must survive verbatim.
           grep -q '`P0`: universal release blocker' "$f"
           grep -q 'say `No findings.`' "$f"

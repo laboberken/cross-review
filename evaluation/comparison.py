@@ -32,6 +32,15 @@ def load_comparison(path):
             raise ValueError("a single-reviewer cost baseline must have one reviewer")
         if len(panel["axes_lenses"]) != len(panel["reviewers"]):
             raise ValueError(f"axis/lens assignments must cover every reviewer: {panel['id']}")
+        derived_required = list(dict.fromkeys(
+            item["axis"] for item in panel["axes_lenses"]
+        ))
+        configured_required = source_panel.get("required_axes")
+        if configured_required is not None and configured_required != derived_required:
+            raise ValueError(
+                f"required_axes must match axes_lenses for panel: {panel['id']}"
+            )
+        panel["required_axes"] = derived_required
         panels.append(panel)
 
     primary = [panel for panel in panels if panel["role"] == "primary"]

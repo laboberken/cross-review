@@ -1,11 +1,13 @@
 """Live-baseline policy tests use doubles and captured bytes, never model calls."""
 
 import json
+import os
 from pathlib import Path
 import subprocess
 import sys
 import tempfile
 import unittest
+from unittest import mock
 
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -27,7 +29,7 @@ class LiveBaselineTests(unittest.TestCase):
             "panels": [{
                 "id": "cross-model", "role": "primary",
                 "controller": {"name": "test-controller"},
-                "intent": "case.intent", "scope": "git diff {base_commit}", "packet": "packet-v1",
+                "intent": "case.intent", "scope": "git diff <BASE> <SNAP>", "packet": "packet-v1",
                 "axes_lenses": [{"axis": "correctness", "lens": "skeptic"}],
                 "reviewers": [reviewer],
             }],
@@ -70,7 +72,7 @@ class LiveBaselineTests(unittest.TestCase):
             "panels": [{
                 "id": "cross-model", "role": "primary",
                 "controller": {"name": "test-controller"},
-                "intent": "case.intent", "scope": "git diff {base_commit}", "packet": "packet-v1",
+                "intent": "case.intent", "scope": "git diff <BASE> <SNAP>", "packet": "packet-v1",
                 "axes_lenses": [{"axis": "correctness", "lens": "skeptic"}],
                 "reviewers": [reviewer],
             }],
@@ -103,7 +105,7 @@ class LiveBaselineTests(unittest.TestCase):
             "comparison_id": "test-comparison", "repetitions": 3,
             "panels": [{
                 "id": "single", "role": "cost-baseline", "controller": {"name": "test-controller"},
-                "intent": "case.intent", "scope": "git diff {base_commit}", "packet": "packet-v1",
+                "intent": "case.intent", "scope": "git diff <BASE> <SNAP>", "packet": "packet-v1",
                 "axes_lenses": [{"axis": "correctness", "lens": "skeptic"}], "reviewers": [reviewer],
             }],
         }
@@ -129,7 +131,7 @@ class LiveBaselineTests(unittest.TestCase):
             "comparison_id": "test-comparison", "repetitions": 3,
             "panels": [{
                 "id": "single", "role": "cost-baseline", "controller": {"name": "test-controller"},
-                "intent": "case.intent", "scope": "git diff {base_commit}", "packet": "packet-v1",
+                "intent": "case.intent", "scope": "git diff <BASE> <SNAP>", "packet": "packet-v1",
                 "axes_lenses": [{"axis": "correctness", "lens": "skeptic"}], "reviewers": [reviewer],
             }],
         }
@@ -159,7 +161,7 @@ class LiveBaselineTests(unittest.TestCase):
             "comparison_id": "test-comparison", "repetitions": 1,
             "panels": [{
                 "id": "single", "role": "cost-baseline", "controller": {"name": "test-controller"},
-                "intent": "case.intent", "scope": "git diff {base_commit}", "packet": "packet-v1",
+                "intent": "case.intent", "scope": "git diff <BASE> <SNAP>", "packet": "packet-v1",
                 "axes_lenses": [{"axis": "correctness", "lens": "skeptic"}], "reviewers": [reviewer],
             }],
         }
@@ -205,8 +207,13 @@ class LiveBaselineTests(unittest.TestCase):
                     self.assertTrue(Path(evidence["path"]).is_file(), evidence["path"])
 
         self.assertEqual("REVIEWERS COMPLETE", planned["status"])
+        self.assertEqual(["correctness"], planned["required_axes"])
         self.assertEqual("NOT RUN", document["evaluation"]["controller_status"])
         self.assertEqual("NOT RUN", document["evaluation"]["scoring_status"])
+        self.assertEqual(["correctness"], document["evaluation"]["required_axes"])
+        self.assertEqual(
+            {"correctness": "COMPLETE"}, document["evaluation"]["axis_status"],
+        )
         reviewer_record = document["model_identity"]["participants"][1]
         self.assertEqual("moonshot", reviewer_record["family"])
         self.assertEqual("CROSS-MODEL UNVERIFIED", document["model_identity"]["declaration"])
@@ -220,7 +227,7 @@ class LiveBaselineTests(unittest.TestCase):
             "comparison_id": "test-comparison", "repetitions": 1,
             "panels": [{
                 "id": "single", "role": "cost-baseline", "controller": {"name": "test-controller"},
-                "intent": "case.intent", "scope": "git diff {base_commit}", "packet": "packet-v1",
+                "intent": "case.intent", "scope": "git diff <BASE> <SNAP>", "packet": "packet-v1",
                 "axes_lenses": [{"axis": "correctness", "lens": "skeptic"}], "reviewers": [reviewer],
             }],
         }
@@ -260,7 +267,7 @@ class LiveBaselineTests(unittest.TestCase):
             "comparison_id": "test-comparison", "repetitions": 1,
             "panels": [{
                 "id": "single", "role": "cost-baseline", "controller": {"name": "test-controller"},
-                "intent": "case.intent", "scope": "git diff {base_commit}", "packet": "packet-v1",
+                "intent": "case.intent", "scope": "git diff <BASE> <SNAP>", "packet": "packet-v1",
                 "axes_lenses": [{"axis": "correctness", "lens": "skeptic"}], "reviewers": [reviewer],
             }],
         }
@@ -303,6 +310,82 @@ class LiveBaselineTests(unittest.TestCase):
     def test_opencode_captured_output_extracts_only_reviewer_text(self):
         raw = (ROOT / "tests" / "model_identity" / "fixtures" / "opencode-run.jsonl").read_bytes()
         self.assertEqual("OK", live_baseline.extract_report("opencode", raw))
+
+    def test_codex_runtime_evidence_resolves_codex_home_not_hardcoded_dot_codex(self):
+        reviewer = {
+            "name": "cross-correctness", "family": "deepseek", "cli": "codex",
+            "provider": "custom", "model": "deepseek-v4.1-flash", "variant": None,
+        }
+        config = {
+            "comparison_id": "test-comparison", "repetitions": 1,
+            "panels": [{
+                "id": "cross-model", "role": "primary",
+                "controller": {"name": "test-controller"},
+                "intent": "case.intent", "scope": "git diff <BASE> <SNAP>",
+                "packet": "packet-v1",
+                "axes_lenses": [{"axis": "correctness", "lens": "skeptic"}],
+                "reviewers": [reviewer],
+            }],
+        }
+        case = corpus.load_case(EVALUATION / "cases" / "money-rounding")
+        report = (
+            "AXIS: correctness | LENS: skeptic\n"
+            "COVERED: billing diff\n"
+            "NOT COVERED: none\n"
+            "No findings.\n"
+        )
+        run_output = (
+            json.dumps({"type": "thread.started", "thread_id": "codex_probe"}) + "\n"
+            + json.dumps({
+                "type": "item.completed",
+                "item": {"type": "agent_message", "text": report},
+            }) + "\n"
+        ).encode("utf-8")
+        fixture_session = (
+            ROOT / "tests" / "model_identity" / "fixtures" / "codex-session.jsonl"
+        ).read_bytes()
+
+        def fake_run(argv, **kwargs):
+            command = [Path(argv[0]).stem, *argv[1:]]
+            if command[:3] == ["codex", "login", "status"]:
+                return subprocess.CompletedProcess(argv, 0, stdout="logged in\n", stderr="")
+            if command[:2] == ["codex", "--version"]:
+                return subprocess.CompletedProcess(argv, 0, stdout="codex-cli test\n", stderr="")
+            if command[:2] == ["codex", "exec"]:
+                return subprocess.CompletedProcess(argv, 0, stdout=run_output, stderr=b"")
+            raise AssertionError(argv)
+
+        with tempfile.TemporaryDirectory(prefix="cr-live-codex-home-") as temp:
+            root = Path(temp)
+            codex_home = root / "custom-codex-home"
+            session_dir = codex_home / "sessions" / "2026" / "12" / "19"
+            session_dir.mkdir(parents=True)
+            session_path = session_dir / "rollout-2026-12-19T00-00-00-codex_probe.jsonl"
+            session_path.write_bytes(fixture_session)
+            output = root / "baseline"
+            with mock.patch.dict(os.environ, {"CODEX_HOME": str(codex_home)}):
+                summary = live_baseline.run_baseline(
+                    config, [case], output, execute=True,
+                    which=lambda name: "C:/tools/codex.exe", subprocess_run=fake_run,
+                )
+            planned = summary["runs"][0]
+            run_dir = Path(planned["run_dir"])
+            document = json.loads((run_dir / "run.json").read_text(encoding="utf-8"))
+
+        self.assertEqual("REVIEWERS COMPLETE", planned["status"])
+        participant = document["model_identity"]["participants"][1]
+        self.assertEqual(
+            {"provider": "custom", "model": "deepseek-v4.1-flash", "variant": None},
+            participant["actual"],
+        )
+        self.assertEqual("deepseek", participant["family"])
+        session_evidence = [
+            item for item in participant["runtime_evidence"]
+            if item["format"] == "codex-session"
+        ]
+        self.assertEqual(1, len(session_evidence))
+        self.assertEqual(str(session_path), session_evidence[0]["path"])
+        self.assertEqual("parsed", session_evidence[0]["status"])
 
 
 if __name__ == "__main__":

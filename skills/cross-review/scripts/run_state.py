@@ -19,14 +19,31 @@ import sys
 import tempfile
 import uuid
 
+import shared
+
 
 SCHEMA_VERSION = 1
 _RUN_ID = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]*$")
 _FINDING = re.compile(r"^\[(P[0-3])\]\s+(.+)\s+-\s+(.+):(\d+)\s*$")
-_AXES = {"correctness", "spec", "standards", "undeclared"}
+_PRIOR_CLAIM = re.compile(
+    r"^\s*[-*]\s+(?:(?P<finding_id>[A-Za-z][A-Za-z0-9._-]*)\s+)?"
+    r"(?:\[(?P<severity>P[0-3])\]\s+)?"
+    r"(?P<title>.*?)\s+[—–-]\s+"
+    r"(?P<status>NOT FIXED|NOT_FIXED|UNRESOLVED|OPEN|FIXED|PARTIAL)"
+    r"(?:\s+[—–-]\s+(?P<evidence>.*))?\s*$",
+    re.IGNORECASE,
+)
+_CLAIM_STATUS = {
+    "FIXED": "FIXED",
+    "PARTIAL": "PARTIAL",
+    "NOT FIXED": "NOT_FIXED",
+    "NOT_FIXED": "NOT_FIXED",
+    "UNRESOLVED": "NOT_FIXED",
+    "OPEN": "NOT_FIXED",
+}
+_AXES = shared.AXES
 _LENSES = {"skeptic", "architect", "minimalist", "undeclared"}
-_AXIS_LABELS = (("correctness", "Correctness"), ("spec", "Spec"), ("standards", "Standards"))
-_EXPORT_AXES = _AXIS_LABELS + (("undeclared", "Undeclared"),)
+_EXPORT_AXES = shared.EXPORT_AXES
 _VERDICTS = {"accepted", "rejected", "deferred"}
 _RESOLUTIONS = {"OPEN", "PARTIAL", "NOT_FIXED", "FIXED"}
 _GATE_FRESHNESS = {"FRESH", "REUSED"}
@@ -65,9 +82,34 @@ def _parse_report(raw):
         body_start = 3
 
     entries = []
+    claims = []
     current = None
     saw_no_findings = False
     for line in lines[body_start:]:
+        claim_match = _PRIOR_CLAIM.fullmatch(line)
+        if claim_match:
+            current = None
+            finding_id = claim_match.group("finding_id")
+            if not finding_id:
+                raise ReportFormatError(
+                    "prior finding claim is missing a controller-issued Finding ID"
+                )
+            claim_text = " ".join(claim_match.group("status").split()).upper()
+            evidence = (claim_match.group("evidence") or "").strip()
+            if not evidence:
+                raise ReportFormatError(
+                    f"prior finding claim has no evidence: {finding_id}"
+                )
+            claims.append({
+                "finding_id": finding_id,
+                "severity": claim_match.group("severity"),
+                "title": claim_match.group("title").strip(),
+                "claim_status": _CLAIM_STATUS[claim_text],
+                "claim_text": claim_text,
+                "location": None,
+                "evidence": evidence,
+            })
+            continue
         match = _FINDING.fullmatch(line)
         if match:
             current = {
@@ -91,7 +133,7 @@ def _parse_report(raw):
         entry["evidence"] = "\n".join(entry.pop("evidence_lines")).strip()
         if not entry["evidence"]:
             raise ReportFormatError(f"finding has no evidence: {entry['title']}")
-    return header, entries
+    return header, entries, claims
 
 
 def _header_prefix(raw):
@@ -114,29 +156,84 @@ def _header_prefix(raw):
     return header
 
 
+def _parse_report_pipeline(raw):
+    """Parse reviewer Markdown once; return fallback header and error on failure."""
+    try:
+        header, entries, claims = _parse_report(raw)
+        return header, entries, claims, None
+    except ReportFormatError as error:
+        return _header_prefix(raw), [], [], str(error)
+
+
 def _atomic_write_bytes(path, content):
     """Replace *path* atomically, leaving the old file intact on failure."""
-    path = Path(path)
-    path.parent.mkdir(parents=True, exist_ok=True)
-    descriptor, temporary = tempfile.mkstemp(
-        dir=path.parent, prefix=f".{path.name}.", suffix=".tmp",
-    )
-    try:
-        with os.fdopen(descriptor, "wb") as handle:
-            handle.write(content)
-            handle.flush()
-            os.fsync(handle.fileno())
-        os.replace(temporary, path)
-    except BaseException:
-        try:
-            os.unlink(temporary)
-        except FileNotFoundError:
-            pass
-        raise
+    return shared.atomic_write_bytes(path, content, replace=os.replace)
 
 
 def _json_bytes(data):
     return (json.dumps(data, indent=2, sort_keys=True) + "\n").encode("utf-8")
+
+
+def _git_run(repository, *arguments, env=None):
+    return subprocess.run(
+        ("git", "-C", str(repository), *arguments),
+        capture_output=True, text=True, env=env,
+    )
+
+
+def _verify_git_tree(repository, value, label):
+    """Require *value* to resolve to an existing Git tree object."""
+    if (
+        not isinstance(value, str)
+        or not value.strip()
+        or value != value.strip()
+        or value.startswith("-")
+    ):
+        raise ValueError(f"{label} must be an existing git tree object: {value!r}")
+    result = _git_run(
+        repository, "rev-parse", "--verify", "--quiet", f"{value}^{{tree}}",
+    )
+    if result.returncode != 0 or not result.stdout.strip():
+        raise ValueError(f"{label} is not an existing git tree object: {value}")
+    return result.stdout.strip()
+
+
+def _git_changed_paths(repository, before, after):
+    """Return the real changed paths between two existing Git tree objects."""
+    _verify_git_tree(repository, before, "previous snapshot")
+    _verify_git_tree(repository, after, "new snapshot")
+    result = _git_run(repository, "diff", "--name-only", before, after)
+    if result.returncode != 0:
+        detail = result.stderr.strip() or f"exit {result.returncode}"
+        raise ValueError(f"cannot compute Git diff {before} {after}: {detail}")
+    return sorted({
+        line for line in result.stdout.splitlines() if line.strip()
+    })
+
+
+def _worktree_snapshot(repository):
+    """Snapshot the working tree as a tree object using a throwaway index."""
+    descriptor, temporary = tempfile.mkstemp(prefix="cr-worktree-index-")
+    os.close(descriptor)
+    index_path = Path(temporary)
+    try:
+        env = os.environ.copy()
+        env["GIT_INDEX_FILE"] = str(index_path)
+        steps = (
+            ("read-tree", "HEAD"),
+            ("add", "-A"),
+            ("write-tree",),
+        )
+        output = ""
+        for step in steps:
+            result = _git_run(repository, *step, env=env)
+            if result.returncode != 0:
+                detail = result.stderr.strip() or result.stdout.strip() or f"exit {result.returncode}"
+                return None, f"cannot snapshot working tree ({' '.join(step)}): {detail}"
+            output = result.stdout.strip()
+        return output, None
+    finally:
+        index_path.unlink(missing_ok=True)
 
 
 def _transactional(method):
@@ -167,14 +264,36 @@ class RunState:
     def _save(self):
         _atomic_write_bytes(self.run_dir / "run.json", _json_bytes(self._data))
 
+    @staticmethod
+    def _normalize_required_axes(required_axes):
+        if required_axes is None:
+            required_axes = ["correctness"]
+        if isinstance(required_axes, str) or not isinstance(required_axes, (list, tuple)):
+            raise ValueError("required_axes must be a list of review axes")
+        normalized = []
+        for axis in required_axes:
+            if axis not in shared.REVIEW_AXES:
+                raise ValueError(f"unknown required axis: {axis}")
+            if axis not in normalized:
+                normalized.append(axis)
+        if not normalized:
+            raise ValueError("at least one required axis is required")
+        return normalized
+
     @classmethod
-    def initialize(cls, repository, original_base, original_snapshot, run_id=None, fix=False):
+    def initialize(
+        cls, repository, original_base, original_snapshot, run_id=None, fix=False,
+        required_axes=None,
+    ):
         repository = Path(repository).resolve()
         result = subprocess.run(
             ("git", "-C", str(repository), "rev-parse", "--absolute-git-dir"),
             check=True, capture_output=True, text=True,
         )
         git_dir = Path(result.stdout.strip()).resolve()
+        _verify_git_tree(repository, original_base, "original base")
+        _verify_git_tree(repository, original_snapshot, "original snapshot")
+        normalized_required_axes = cls._normalize_required_axes(required_axes)
         runs_dir = git_dir / "cross-review" / "runs"
         runs_dir.mkdir(parents=True, exist_ok=True)
 
@@ -218,6 +337,7 @@ class RunState:
             "resolutions": [],
             "rounds": [],
             "gate_result": {"status": "NOT RUN"},
+            "evaluation": {"required_axes": normalized_required_axes},
             "next_observation_id": 1,
             "next_finding_id": 1,
             "next_authorization_id": 1,
@@ -339,13 +459,20 @@ class RunState:
             raise ValueError("round must be a positive integer")
         if not reviewer:
             raise ValueError("reviewer is required")
-        try:
-            header, entries = _parse_report(raw)
-        except ReportFormatError as error:
-            header = _header_prefix(raw)
+        header, entries, claims, error = _parse_report_pipeline(raw)
+        if error is None:
+            known_findings = {item["id"] for item in self._data["findings"]}
+            for claim in claims:
+                if claim["finding_id"] not in known_findings:
+                    error = (
+                        "prior finding claim references unknown Finding: "
+                        f"{claim['finding_id']}"
+                    )
+                    break
+        if error is not None:
             return self.record_incomplete(
                 reviewer, round_number, header["axis"], header["lens"],
-                "malformed", str(error), raw=raw, header=header,
+                "malformed", error, raw=raw, header=header,
             )
         digest = hashlib.sha256(
             reviewer.encode("utf-8") + b"\0" + str(round_number).encode() + b"\0" + raw
@@ -357,21 +484,15 @@ class RunState:
         relative_path = Path(f"round-{round_number}") / f"report-{report_id}.md"
         _atomic_write_bytes(self.run_dir / relative_path, raw)
 
-        observation_ids = []
-        for entry in entries:
-            observation_id = self._next_id("observation", "O")
-            observation_ids.append(observation_id)
-            self._data["observations"].append({
-                "id": observation_id,
-                "report_id": report_id,
-                "reviewer": reviewer,
-                "round": round_number,
-                **header,
-                **entry,
-                "validity": "valid",
-                "raw_path": relative_path.as_posix(),
-                "raw_sha256": hashlib.sha256(raw).hexdigest(),
-            })
+        raw_sha256 = hashlib.sha256(raw).hexdigest()
+        observation_ids = self._store_valid_observations(
+            reviewer, report_id, round_number, header, entries,
+            relative_path.as_posix(), raw_sha256,
+        )
+        claim_ids = self._store_claim_observations(
+            reviewer, report_id, round_number, header, claims,
+            relative_path.as_posix(), raw_sha256,
+        )
         report = {
             "id": report_id,
             "reviewer": reviewer,
@@ -379,8 +500,9 @@ class RunState:
             **header,
             "status": "complete",
             "raw_path": relative_path.as_posix(),
-            "raw_sha256": hashlib.sha256(raw).hexdigest(),
-            "observation_ids": observation_ids,
+            "raw_sha256": raw_sha256,
+            "observation_ids": observation_ids + claim_ids,
+            "claim_observation_ids": claim_ids,
         }
         self._data["reports"].append(report)
         for round_state in self._data["rounds"]:
@@ -400,8 +522,11 @@ class RunState:
         if not observation_ids:
             raise ValueError("a finding needs at least one observation")
         for observation_id in observation_ids:
-            if self._observation(observation_id)["validity"] != "valid":
+            observation = self._observation(observation_id)
+            if observation["validity"] != "valid":
                 raise ValueError("incomplete observations cannot become findings")
+            if observation.get("kind") == "prior_finding_claim":
+                raise ValueError("prior finding claims belong to an existing Finding")
         owners = {
             finding["id"]: finding
             for finding in self._data["findings"]
@@ -427,6 +552,69 @@ class RunState:
         self._associate(finding, observation_ids)
         self._save()
         return deepcopy(finding)
+
+    def _store_valid_observations(
+        self, reviewer, report_id, round_number, header, entries,
+        raw_path, raw_sha256, phase=None,
+    ):
+        observation_ids = []
+        for entry in entries:
+            observation_id = self._next_id("observation", "O")
+            observation_ids.append(observation_id)
+            record = {
+                "id": observation_id,
+                "report_id": report_id,
+                "reviewer": reviewer,
+                "round": round_number,
+            }
+            if phase is not None:
+                record["phase"] = phase
+            record.update(header)
+            record.update(entry)
+            record.update({
+                "validity": "valid",
+                "raw_path": raw_path,
+                "raw_sha256": raw_sha256,
+            })
+            self._data["observations"].append(record)
+        return observation_ids
+
+    def _store_claim_observations(
+        self, reviewer, report_id, round_number, header, claims,
+        raw_path, raw_sha256, phase=None,
+    ):
+        observation_ids = []
+        findings = {item["id"]: item for item in self._data["findings"]}
+        for claim in claims:
+            observation_id = self._next_id("observation", "O")
+            observation_ids.append(observation_id)
+            record = {
+                "id": observation_id,
+                "report_id": report_id,
+                "reviewer": reviewer,
+                "round": round_number,
+            }
+            if phase is not None:
+                record["phase"] = phase
+            record.update(header)
+            record.update({
+                "kind": "prior_finding_claim",
+                "finding_id": claim["finding_id"],
+                "claim_status": claim["claim_status"],
+                "claim_text": claim["claim_text"],
+                "severity": claim["severity"],
+                "title": claim["title"],
+                "location": None,
+                "evidence": claim["evidence"],
+                "validity": "valid",
+                "raw_path": raw_path,
+                "raw_sha256": raw_sha256,
+            })
+            self._data["observations"].append(record)
+            finding = findings.get(claim["finding_id"])
+            if finding is not None and observation_id not in finding["observation_ids"]:
+                finding["observation_ids"].append(observation_id)
+        return observation_ids
 
     def _associate(self, finding, observation_ids):
         for other in self._data["findings"]:
@@ -511,7 +699,7 @@ class RunState:
     def record_ruling(self, finding_id, axis, verdict, reason):
         """Record the controller's independent ruling for one finding and axis."""
         self._finding(finding_id)
-        if axis not in {name for name, _ in _AXIS_LABELS}:
+        if axis not in shared.REVIEW_AXES:
             raise ValueError(f"unknown ruling axis: {axis}")
         if verdict not in _VERDICTS:
             raise ValueError(f"unknown ruling verdict: {verdict}")
@@ -615,7 +803,24 @@ class RunState:
                 raise ValueError("changed paths are required for a fix resolution")
             if any(path not in authorization["paths"] for path in changed_paths):
                 raise ValueError("changed paths outside authorized paths require reauthorization")
+            repository = self._data.get("repository")
+            if not repository or not Path(repository).is_dir():
+                raise ValueError("repository path is unavailable for the resolution snapshot")
+            _verify_git_tree(repository, snapshot, "resolution snapshot")
+            previous_snapshot = self._data.get(
+                "current_snapshot", self._data["original_snapshot"],
+            )
+            actual_paths = _git_changed_paths(repository, previous_snapshot, snapshot)
+            if actual_paths != changed_paths:
+                raise ValueError(
+                    "resolution changed paths must match the actual snapshot diff: "
+                    f"recorded {changed_paths}, actual {actual_paths}"
+                )
         else:
+            repository = self._data.get("repository")
+            if not repository or not Path(repository).is_dir():
+                raise ValueError("repository path is unavailable for the resolution snapshot")
+            _verify_git_tree(repository, snapshot, "resolution snapshot")
             authorization_id = None
             changed_paths = []
         for resolution in self._data["resolutions"]:
@@ -639,9 +844,11 @@ class RunState:
             })
         if status != "OPEN":
             self._data["current_snapshot"] = snapshot
-            gate = self._data.get("gate_result") or {}
-            if gate.get("status") in _GATE_RECORDED and gate.get("snapshot") != snapshot:
-                self._invalidate_gate_locked("code changed after Integration Gate", snapshot)
+        gate = self._data.get("gate_result") or {}
+        if gate.get("status") in _GATE_RECORDED and gate.get("snapshot") != snapshot:
+            self._invalidate_gate_locked(
+                "resolution snapshot changed after Integration Gate", snapshot,
+            )
         self._save()
         return deepcopy(next(
             item for item in self._data["resolutions"]
@@ -673,6 +880,19 @@ class RunState:
         if normalized not in _GATE_FRESHNESS:
             raise ValueError("freshness must be FRESH or REUSED")
         return normalized
+
+    def _validate_snapshot(self, snapshot, label="snapshot"):
+        repository = self._data.get("repository")
+        if not repository or not Path(repository).is_dir():
+            raise ValueError("repository path is unavailable for snapshot validation")
+        return _verify_git_tree(repository, snapshot, label)
+
+    def _invalidate_gate_for_new_evidence_locked(self, snapshot):
+        gate = self._data.get("gate_result") or {}
+        if gate.get("status") in _GATE_RECORDED and gate.get("snapshot") == snapshot:
+            self._invalidate_gate_locked(
+                "new Integration Gate evidence recorded", snapshot,
+            )
 
     @_transactional
     def record_preflight_test_command(self, command):
@@ -808,10 +1028,12 @@ class RunState:
         if not reviewer or not snapshot or not reason:
             raise ValueError("gate reviewer, snapshot and reason are required")
         freshness = self._freshness(freshness)
+        self._validate_snapshot(snapshot, "gate snapshot")
         report, created = self._store_gate_incomplete(
             reviewer, snapshot, freshness, kind, reason, None, None,
         )
         if created:
+            self._invalidate_gate_for_new_evidence_locked(snapshot)
             self._save()
         return report
 
@@ -823,14 +1045,14 @@ class RunState:
         if not reviewer or not snapshot:
             raise ValueError("gate reviewer and snapshot are required")
         freshness = self._freshness(freshness)
-        try:
-            header, entries = _parse_report(raw)
-        except ReportFormatError as error:
-            header = _header_prefix(raw)
+        self._validate_snapshot(snapshot, "gate snapshot")
+        header, entries, _claims, error = _parse_report_pipeline(raw)
+        if error is not None:
             report, created = self._store_gate_incomplete(
-                reviewer, snapshot, freshness, "malformed", str(error), raw, header,
+                reviewer, snapshot, freshness, "malformed", error, raw, header,
             )
             if created:
+                self._invalidate_gate_for_new_evidence_locked(snapshot)
                 self._save()
             return report
         if header["axis"] != "correctness" or header["lens"] != "skeptic":
@@ -844,22 +1066,10 @@ class RunState:
         relative_path = Path("gate") / f"report-{report_id}.md"
         _atomic_write_bytes(self.run_dir / relative_path, raw)
         raw_sha256 = hashlib.sha256(raw).hexdigest()
-        observation_ids = []
-        for entry in entries:
-            observation_id = self._next_id("observation", "O")
-            observation_ids.append(observation_id)
-            self._data["observations"].append({
-                "id": observation_id,
-                "report_id": report_id,
-                "reviewer": reviewer,
-                "round": None,
-                "phase": "gate",
-                **header,
-                **entry,
-                "validity": "valid",
-                "raw_path": relative_path.as_posix(),
-                "raw_sha256": raw_sha256,
-            })
+        observation_ids = self._store_valid_observations(
+            reviewer, report_id, None, header, entries,
+            relative_path.as_posix(), raw_sha256, phase="gate",
+        )
         report = {
             "id": report_id,
             "reviewer": reviewer,
@@ -874,6 +1084,7 @@ class RunState:
             "observation_ids": observation_ids,
         }
         self._data["reports"].append(report)
+        self._invalidate_gate_for_new_evidence_locked(snapshot)
         self._save()
         return deepcopy(report)
 
@@ -882,21 +1093,11 @@ class RunState:
         if not repository or not Path(repository).is_dir():
             return None, "repository path is unavailable for the cumulative diff"
         try:
-            result = subprocess.run(
-                (
-                    "git", "-C", repository, "diff", "--name-only",
-                    self._data["original_base"], snapshot,
-                ),
-                capture_output=True, text=True,
-            )
-        except OSError as error:
-            return None, f"cannot compute the cumulative diff: {error}"
-        if result.returncode != 0:
-            detail = result.stderr.strip() or f"exit {result.returncode}"
-            return None, f"cumulative diff failed: {detail}"
-        return sorted(
-            line for line in result.stdout.splitlines() if line.strip()
-        ), None
+            return _git_changed_paths(
+                repository, self._data["original_base"], snapshot,
+            ), None
+        except (OSError, ValueError) as error:
+            return None, f"cumulative diff failed: {error}"
 
     def _run_gate_tests(self, command, snapshot, timeout):
         base_test = {
@@ -977,69 +1178,142 @@ class RunState:
             raise ValueError(
                 "gate snapshot must match the latest recorded code snapshot"
             )
+        repository = self._data.get("repository")
+        if not repository or not Path(repository).is_dir():
+            raise ValueError("repository path is unavailable for the gate snapshot")
+        _verify_git_tree(repository, snapshot, "gate snapshot")
         reasons = []
+        worktree_snapshot, worktree_error = _worktree_snapshot(repository)
+        if worktree_error:
+            reasons.append(worktree_error)
+        elif worktree_snapshot != snapshot:
+            reasons.append(
+                "gate snapshot does not match the current working tree: "
+                f"recorded {snapshot}, working tree {worktree_snapshot}; "
+                "unrecorded code changes require a new snapshot and resolution"
+            )
         base = self._data["original_base"]
+        active_findings = {
+            finding["id"]: finding for finding in self._data["findings"]
+            if finding.get("merged_into") is None
+        }
+        accepted_ids = sorted({
+            ruling["finding_id"] for ruling in self._data["rulings"]
+            if ruling["verdict"] == "accepted"
+            and ruling["finding_id"] in active_findings
+        })
         changed_paths, diff_error = self._cumulative_changed_paths(snapshot)
         if diff_error:
             reasons.append(diff_error)
             changed_paths = []
+        else:
+            authorized_paths = set()
+            for authorization in self._data["authorizations"]:
+                if any(
+                    finding_id in accepted_ids
+                    for finding_id in authorization["finding_ids"]
+                ):
+                    authorized_paths.update(authorization["paths"])
+            try:
+                authorized_paths.update(_git_changed_paths(
+                    repository,
+                    self._data["original_base"],
+                    self._data["original_snapshot"],
+                ))
+            except (OSError, ValueError) as error:
+                reasons.append(f"cannot compute original review diff: {error}")
+            unauthorized = [
+                path for path in changed_paths if path not in authorized_paths
+            ]
+            if unauthorized:
+                raise ValueError(
+                    "cumulative changed paths outside authorized paths require "
+                    f"reauthorization: {', '.join(unauthorized)}"
+                )
         matching = [
             report for report in self._data["reports"]
             if report.get("phase") == "gate" and report.get("snapshot") == snapshot
         ]
-        gate_report = matching[-1] if matching else None
         reviewer = {
             "name": None,
             "pair": "Skeptic@Correctness",
             "freshness": None,
             "report_id": None,
+            "report_ids": [report["id"] for report in matching],
+            "reporters": [{
+                "report_id": report["id"],
+                "reviewer": report.get("reviewer"),
+                "freshness": report.get("freshness"),
+                "status": report.get("status"),
+            } for report in matching],
             "status": "missing",
         }
         confirmed_regressions = []
-        if gate_report is None:
+        if not matching:
             reasons.append(
                 f"no Integration Gate reviewer report for snapshot {snapshot}"
             )
         else:
-            reviewer.update({
-                "name": gate_report["reviewer"],
-                "freshness": gate_report.get("freshness"),
-                "report_id": gate_report["id"],
-            })
-            if gate_report.get("status") != "complete":
-                reviewer["status"] = "incomplete"
-                reasons.append(
-                    "gate reviewer report incomplete: "
-                    f"{gate_report.get('incomplete_reason', 'unknown')} "
-                    f"({gate_report.get('error', '')})"
+            reviewer["name"] = matching[0].get("reviewer")
+            if len({report.get("reviewer") for report in matching}) > 1:
+                reviewer["name"] = ", ".join(sorted({
+                    str(report.get("reviewer")) for report in matching
+                }))
+            freshness_values = {report.get("freshness") for report in matching}
+            reviewer["freshness"] = matching[0].get("freshness")
+            if len(freshness_values) > 1:
+                reviewer["freshness"] = (
+                    "REUSED" if "REUSED" in freshness_values else "FRESH"
                 )
-            elif (
-                gate_report.get("axis") != "correctness"
-                or gate_report.get("lens") != "skeptic"
-            ):
+            if len(matching) == 1:
+                reviewer["report_id"] = matching[0]["id"]
+            report_statuses = set()
+            complete_reports = []
+            for report in matching:
+                if report.get("status") != "complete":
+                    report_statuses.add("incomplete")
+                    reasons.append(
+                        "gate reviewer report incomplete: "
+                        f"{report.get('incomplete_reason', 'unknown')} "
+                        f"({report.get('error', '')})"
+                    )
+                elif (
+                    report.get("axis") != "correctness"
+                    or report.get("lens") != "skeptic"
+                ):
+                    report_statuses.add("invalid")
+                    reasons.append("gate reviewer must be Skeptic@Correctness")
+                else:
+                    report_statuses.add("complete")
+                    complete_reports.append(report)
+            if "incomplete" in report_statuses:
+                reviewer["status"] = "incomplete"
+            elif "invalid" in report_statuses:
                 reviewer["status"] = "invalid"
-                reasons.append("gate reviewer must be Skeptic@Correctness")
             else:
                 reviewer["status"] = "complete"
-                observations = {
-                    item["id"]: item for item in self._data["observations"]
-                    if item.get("report_id") == gate_report["id"]
-                    and item.get("validity") == "valid"
-                }
-                all_observations = {
-                    item["id"]: item for item in self._data["observations"]
-                }
-                findings_by_observation = {}
-                for finding in self._data["findings"]:
-                    for observation_id in finding["observation_ids"]:
-                        findings_by_observation[observation_id] = finding
-                rulings = {
-                    (item["finding_id"], item["axis"]): item
-                    for item in self._data["rulings"]
-                }
-                for observation_id in gate_report.get("observation_ids", []):
-                    observation = observations.get(observation_id)
-                    if observation is None:
+            all_observations = {
+                item["id"]: item for item in self._data["observations"]
+            }
+            findings_by_observation = {}
+            for finding in self._data["findings"]:
+                for observation_id in finding["observation_ids"]:
+                    findings_by_observation[observation_id] = finding
+            rulings = {
+                (item["finding_id"], item["axis"]): item
+                for item in self._data["rulings"]
+            }
+            for report in complete_reports:
+                for observation_id in report.get("observation_ids", []):
+                    observation = all_observations.get(observation_id)
+                    if (
+                        observation is None
+                        or observation.get("validity") != "valid"
+                        or observation.get("report_id") != report["id"]
+                    ):
+                        reasons.append(
+                            f"gate observation {observation_id} is missing or invalid"
+                        )
                         continue
                     finding = findings_by_observation.get(observation_id)
                     if finding is None:
@@ -1056,18 +1330,12 @@ class RunState:
                         )
                         continue
                     if ruling["verdict"] == "accepted":
-                        finding_observations = finding["observation_ids"]
-                        new_from_gate = bool(finding_observations) and all(
-                            all_observations.get(item, {}).get("phase") == "gate"
-                            for item in finding_observations
-                        )
-                        if new_from_gate:
-                            confirmed_regressions.append(finding["id"])
-                confirmed_regressions = sorted(set(confirmed_regressions))
-                for finding_id in confirmed_regressions:
-                    reasons.append(
-                        f"confirmed regression in gate finding {finding_id}"
-                    )
+                        confirmed_regressions.append(finding["id"])
+            confirmed_regressions = sorted(set(confirmed_regressions))
+            for finding_id in confirmed_regressions:
+                reasons.append(
+                    f"confirmed regression in gate finding {finding_id}"
+                )
 
         command = self._data.get("preflight_test_command")
         if not command:
@@ -1086,15 +1354,6 @@ class RunState:
             if test_reason:
                 reasons.append(test_reason)
 
-        active_findings = {
-            finding["id"]: finding for finding in self._data["findings"]
-            if finding.get("merged_into") is None
-        }
-        accepted_ids = sorted({
-            ruling["finding_id"] for ruling in self._data["rulings"]
-            if ruling["verdict"] == "accepted"
-            and ruling["finding_id"] in active_findings
-        })
         resolution_map = {
             item["finding_id"]: item for item in self._data["resolutions"]
         }
@@ -1135,12 +1394,41 @@ class RunState:
         self._save()
         return deepcopy(result)
 
+    def _revalidate_gate_worktree(self):
+        gate = self._data.get("gate_result") or {}
+        if gate.get("status") not in _GATE_RECORDED:
+            return
+        repository = self._data.get("repository")
+        if not repository or not Path(repository).is_dir():
+            self._invalidate_gate_locked(
+                "repository path is unavailable to verify Integration Gate snapshot",
+                None,
+            )
+            self._save()
+            return
+        actual, error = _worktree_snapshot(repository)
+        if error:
+            self._invalidate_gate_locked(
+                "cannot verify working tree against Integration Gate snapshot: "
+                + error,
+                None,
+            )
+            self._save()
+            return
+        if actual != gate.get("snapshot"):
+            self._invalidate_gate_locked(
+                "working tree changed after Integration Gate", actual,
+            )
+            self._save()
+
     def export_json(self):
         """Return the stable machine-readable state used by later evaluation."""
+        self._revalidate_gate_worktree()
         return _json_bytes(self._data).decode("utf-8")
 
     def export_markdown(self):
         """Return an axis-first report without changing reviewer Markdown."""
+        self._revalidate_gate_worktree()
         observations = {item["id"]: item for item in self._data["observations"]}
         rulings = {
             (item["finding_id"], item["axis"]): item for item in self._data["rulings"]
@@ -1258,16 +1546,24 @@ class RunState:
                     lines.append("Resolution: OPEN — awaiting an authorized fix")
                 lines.extend(["", "Observations:", ""])
                 for observation in axis_observations:
-                    location = observation["location"]
                     phase_label = (
                         "gate" if observation.get("phase") == "gate"
                         else f"round {observation['round']}"
                     )
-                    lines.append(
-                        f"- {observation['id']} — {observation['reviewer']}, "
-                        f"{phase_label}, {observation['lens']}, "
-                        f"{observation['severity']}, {location['path']}:{location['line']}"
-                    )
+                    if observation.get("kind") == "prior_finding_claim":
+                        lines.append(
+                            f"- {observation['id']} — {observation['reviewer']}, "
+                            f"{phase_label}, {observation['lens']}, prior-finding "
+                            f"claim {observation.get('claim_text') or observation.get('claim_status')} "
+                            f"for {observation['finding_id']}: {observation['title']}"
+                        )
+                    else:
+                        location = observation["location"]
+                        lines.append(
+                            f"- {observation['id']} — {observation['reviewer']}, "
+                            f"{phase_label}, {observation['lens']}, "
+                            f"{observation['severity']}, {location['path']}:{location['line']}"
+                        )
                     for evidence_line in observation["evidence"].splitlines():
                         lines.append(f"  {evidence_line}")
                 lines.append("")
@@ -1358,6 +1654,14 @@ def _parser():
     initialize.add_argument("--snapshot", required=True)
     initialize.add_argument("--run-id")
     initialize.add_argument(
+        "--required-axis", action="append", choices=sorted(shared.REVIEW_AXES),
+        help="required evaluation axis; repeatable (default: correctness)",
+    )
+    initialize.add_argument(
+        "--required-axes", nargs="+", choices=sorted(shared.REVIEW_AXES),
+        help="required evaluation axes",
+    )
+    initialize.add_argument(
         "--fix", action="store_true",
         help="allow an interactive post-report selection; does not authorize changes",
     )
@@ -1400,7 +1704,7 @@ def _parser():
 
     ruling = run_command("rule", "record a per-axis controller Ruling")
     ruling.add_argument("--finding", required=True)
-    ruling.add_argument("--axis", choices=("correctness", "spec", "standards"), required=True)
+    ruling.add_argument("--axis", choices=sorted(shared.REVIEW_AXES), required=True)
     ruling.add_argument("--verdict", choices=sorted(_VERDICTS), required=True)
     ruling.add_argument("--reason", required=True)
 
@@ -1456,17 +1760,31 @@ def _read_raw(path):
     return Path(path).read_bytes()
 
 
+def _write_stdout_utf8(text):
+    stream = getattr(sys.stdout, "buffer", None)
+    if stream is not None:
+        stream.write(text.encode("utf-8"))
+        stream.flush()
+    else:
+        sys.stdout.write(text)
+        sys.stdout.flush()
+
+
 def _print_json(value):
-    sys.stdout.write(_json_bytes(value).decode("utf-8"))
+    _write_stdout_utf8(_json_bytes(value).decode("utf-8"))
 
 
 def main(argv=None):
     args = _parser().parse_args(argv)
     if args.command == "init":
+        required_axes = None
+        if args.required_axes or args.required_axis:
+            required_axes = list(args.required_axes or []) + list(args.required_axis or [])
         state = RunState.initialize(
             args.repo, args.base, args.snapshot, args.run_id, fix=args.fix,
+            required_axes=required_axes,
         )
-        print(state.run_dir)
+        _write_stdout_utf8(f"{state.run_dir}\n")
         return 0
 
     state = RunState.load(args.run_dir)
@@ -1514,7 +1832,7 @@ def main(argv=None):
     elif args.command == "export":
         content = state.export_json() if args.format == "json" else state.export_markdown()
         if args.output == "-":
-            sys.stdout.write(content)
+            _write_stdout_utf8(content)
         else:
             _atomic_write_bytes(args.output, content.encode("utf-8"))
         return 0

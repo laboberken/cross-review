@@ -49,14 +49,20 @@ class CorpusTests(unittest.TestCase):
 
                 with tempfile.TemporaryDirectory(prefix="cr-corpus-test-") as temp:
                     scratch = runner.materialize_case(case_dir, Path(temp) / "scratch")
-                    validation = subprocess.run(
-                        case["validation"], cwd=scratch.path,
-                        capture_output=True, text=True, timeout=20,
-                    )
+                    diff = subprocess.run(
+                        ("git", "diff", "--name-only", scratch.base_commit, scratch.snapshot),
+                        cwd=scratch.path, capture_output=True, text=True, check=True,
+                    ).stdout.splitlines()
+                    self.assertTrue(diff)
+                    validation = runner.run_validation(case_dir)
                     if case["kind"] == "defective":
                         self.assertNotEqual(0, validation.returncode, validation.stdout)
                     else:
                         self.assertEqual(0, validation.returncode, validation.stderr)
+                self.assertNotIn("validate.py", case["allowed_inputs"])
+                for expected in oracle["findings"]:
+                    self.assertIn("expected_fix", expected)
+                    self.assertTrue(expected["expected_fix"])
 
 
 if __name__ == "__main__":

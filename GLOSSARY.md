@@ -42,6 +42,12 @@ different root cause, an expanded scope, or a changed intent.
 **Evaluation Oracle** — the frozen, hidden set of underlying findings in an
 evaluation change, used to judge the complete review after it finishes.
 
+**Evaluation scoring** — the repository-only evaluation's independent comparison
+of a completed run's Observations and Rulings against the hidden Evaluation Oracle.
+It counts true/false positives, false negatives, and incomplete evidence
+in evaluation results only; it is not a reviewer verdict, controller Ruling,
+severity, or model-quality score. A normal review still uses Rulings, not scores.
+
 **Baseline** — the tree sha a round's diff is measured from. Snapshotted
 without writing to the working tree, the real index, or the branch history.
 
@@ -89,4 +95,6 @@ and CI rejects a template that restates it.
 
 - "dimension" for lens — lenses are stances; axes are dimensions.
 - "reviewer" for the controller, and "review" for the controller's ruling.
-- "score" — there is no scoring; there are rulings.
+- "score" — there is no scoring in a review; there are rulings. (The
+  repository-only evaluation may report evaluation scoring as defined above;
+  never turn a Ruling, Finding, or panel into a score.)

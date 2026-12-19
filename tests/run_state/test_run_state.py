@@ -1,12 +1,14 @@
 """Deterministic tests for the run-local cross-review domain state."""
 
 import json
+import os
 from pathlib import Path
 import subprocess
 import sys
 import tempfile
 import unittest
 from unittest import mock
+import uuid
 
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -22,17 +24,52 @@ class RunStateTests(unittest.TestCase):
         self.addCleanup(self.temp.cleanup)
         self.repo = Path(self.temp.name) / "repo"
         self.repo.mkdir()
-        subprocess.run(
-            ("git", "init", "-q", "."), cwd=self.repo, check=True,
+        self.git("init", "-q", ".")
+        self.git("config", "user.email", "state@example.invalid")
+        self.git("config", "user.name", "state-fixture")
+        self.write("orders.py", "value = 0\n")
+        self.git("add", "-A")
+        self.git("commit", "-qm", "base")
+        self.base = self.git("rev-parse", "HEAD")
+        self.snap = self.snapshot()
+
+    def git(self, *arguments):
+        return subprocess.run(
+            ("git",) + arguments, cwd=self.repo, check=True,
             capture_output=True, text=True,
-        )
+        ).stdout.strip()
+
+    def write(self, name, text):
+        path = self.repo / name
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(text, encoding="utf-8")
+
+    def snapshot(self):
+        index = Path(self.temp.name) / f"index-{uuid.uuid4().hex}"
+        env = os.environ.copy()
+        env["GIT_INDEX_FILE"] = str(index)
+        try:
+            subprocess.run(
+                ("git", "read-tree", "HEAD"), cwd=self.repo, env=env,
+                check=True, capture_output=True, text=True,
+            )
+            subprocess.run(
+                ("git", "add", "-A"), cwd=self.repo, env=env,
+                check=True, capture_output=True, text=True,
+            )
+            return subprocess.run(
+                ("git", "write-tree"), cwd=self.repo, env=env,
+                check=True, capture_output=True, text=True,
+            ).stdout.strip()
+        finally:
+            index.unlink(missing_ok=True)
 
     def test_initialize_creates_unique_scoped_runs_with_original_snapshots(self):
         first = run_state.RunState.initialize(
-            self.repo, "base-tree", "snapshot-tree", run_id="first-run",
+            self.repo, self.base, self.snap, run_id="first-run",
         )
         second = run_state.RunState.initialize(
-            self.repo, "base-tree", "snapshot-tree", run_id="second-run",
+            self.repo, self.base, self.snap, run_id="second-run",
         )
 
         self.assertNotEqual(first.run_dir, second.run_dir)
@@ -43,10 +80,10 @@ class RunStateTests(unittest.TestCase):
         self.assertTrue((first.run_dir / "run.json").is_file())
         self.assertTrue((second.run_dir / "run.json").is_file())
         automatic_first = run_state.RunState.initialize(
-            self.repo, "base-tree", "snapshot-tree",
+            self.repo, self.base, self.snap,
         )
         automatic_second = run_state.RunState.initialize(
-            self.repo, "base-tree", "snapshot-tree",
+            self.repo, self.base, self.snap,
         )
         self.assertNotEqual(automatic_first.run_dir, automatic_second.run_dir)
         self.assertEqual(automatic_first.data["run_id"], automatic_first.run_dir.name)
@@ -56,8 +93,8 @@ class RunStateTests(unittest.TestCase):
         data = loaded.data
         self.assertEqual(data["schema_version"], 1)
         self.assertEqual(data["run_id"], "first-run")
-        self.assertEqual(data["original_base"], "base-tree")
-        self.assertEqual(data["original_snapshot"], "snapshot-tree")
+        self.assertEqual(data["original_base"], self.base)
+        self.assertEqual(data["original_snapshot"], self.snap)
         self.assertEqual(data["observations"], [])
         self.assertEqual(data["findings"], [])
         self.assertEqual(data["rulings"], [])
@@ -66,7 +103,7 @@ class RunStateTests(unittest.TestCase):
 
     def test_same_line_defects_stay_separate_and_moved_defect_keeps_identity(self):
         state = run_state.RunState.initialize(
-            self.repo, "base-tree", "snapshot-tree", run_id="identity-run",
+            self.repo, self.base, self.snap, run_id="identity-run",
         )
         first_report = (
             b"AXIS: correctness | LENS: skeptic\r\n"
@@ -119,7 +156,7 @@ class RunStateTests(unittest.TestCase):
 
     def test_cross_axis_observations_share_one_finding_without_sharing_rulings(self):
         state = run_state.RunState.initialize(
-            self.repo, "base-tree", "snapshot-tree", run_id="axis-run", fix=True,
+            self.repo, self.base, self.snap, run_id="axis-run", fix=True,
         )
         observation_ids = []
         for reviewer, axis, lens in (
@@ -143,8 +180,10 @@ class RunStateTests(unittest.TestCase):
         authorization = state.record_authorization(
             [finding["id"]], ["orders.py"], "correct the rounding defect",
         )
+        self.write("orders.py", "value = 1\n")
+        fixed_snap = self.snapshot()
         state.record_resolution(
-            finding["id"], "FIXED", "snapshot contains ceil and regression test", "fixed-tree",
+            finding["id"], "FIXED", "snapshot contains ceil and regression test", fixed_snap,
             authorization_id=authorization["id"], changed_paths=["orders.py"],
         )
 
@@ -157,7 +196,7 @@ class RunStateTests(unittest.TestCase):
         self.assertEqual(rulings[(finding["id"], "spec")]["verdict"], "accepted")
         self.assertEqual(rulings[(finding["id"], "standards")]["verdict"], "rejected")
         self.assertEqual(exported["resolutions"][0]["status"], "FIXED")
-        self.assertEqual(exported["resolutions"][0]["snapshot"], "fixed-tree")
+        self.assertEqual(exported["resolutions"][0]["snapshot"], fixed_snap)
         self.assertEqual(state.export_json(), state.export_json())
 
         markdown = state.export_markdown()
@@ -172,7 +211,7 @@ class RunStateTests(unittest.TestCase):
 
     def test_missing_malformed_and_timed_out_reports_are_incomplete_not_clean(self):
         state = run_state.RunState.initialize(
-            self.repo, "base-tree", "snapshot-tree", run_id="incomplete-run",
+            self.repo, self.base, self.snap, run_id="incomplete-run",
         )
         missing = state.record_incomplete(
             "reviewer-missing", 1, "correctness", "skeptic", "missing", "no output",
@@ -220,7 +259,7 @@ class RunStateTests(unittest.TestCase):
 
     def test_headerless_markdown_is_valid_undeclared_and_malformed_is_visible(self):
         state = run_state.RunState.initialize(
-            self.repo, "base-tree", "snapshot-tree", run_id="undeclared-run",
+            self.repo, self.base, self.snap, run_id="undeclared-run",
         )
         imported = state.import_report(
             "reviewer-a", 1,
@@ -241,7 +280,7 @@ class RunStateTests(unittest.TestCase):
 
     def test_repeated_commands_are_idempotent_and_leave_stable_json(self):
         state = run_state.RunState.initialize(
-            self.repo, "base-tree", "snapshot-tree", run_id="retry-run",
+            self.repo, self.base, self.snap, run_id="retry-run",
         )
         raw = (
             b"AXIS: correctness | LENS: skeptic\n"
@@ -284,11 +323,11 @@ class RunStateTests(unittest.TestCase):
         )
         self.assertEqual((state.run_dir / "run.json").read_bytes(), before_ruling_retry)
         resolution = state.record_resolution(
-            finding["id"], "OPEN", "awaiting an authorized fix", "snapshot-tree",
+            finding["id"], "OPEN", "awaiting an authorized fix", self.snap,
         )
         self.assertEqual(
             state.record_resolution(
-                finding["id"], "OPEN", "awaiting an authorized fix", "snapshot-tree",
+                finding["id"], "OPEN", "awaiting an authorized fix", self.snap,
             ),
             resolution,
         )
@@ -297,7 +336,7 @@ class RunStateTests(unittest.TestCase):
 
     def test_failed_atomic_replace_preserves_disk_and_in_memory_state(self):
         state = run_state.RunState.initialize(
-            self.repo, "base-tree", "snapshot-tree", run_id="atomic-run",
+            self.repo, self.base, self.snap, run_id="atomic-run",
         )
         report = state.import_report(
             "reviewer-a", 1,
@@ -322,7 +361,7 @@ class RunStateTests(unittest.TestCase):
 
     def test_merge_and_split_reassociate_without_deleting_observations_or_reusing_ids(self):
         state = run_state.RunState.initialize(
-            self.repo, "base-tree", "snapshot-tree", run_id="lineage-run",
+            self.repo, self.base, self.snap, run_id="lineage-run",
         )
         report = state.import_report(
             "reviewer-a", 1,
@@ -367,7 +406,7 @@ class RunStateTests(unittest.TestCase):
 
     def test_authorization_is_scoped_to_current_accepted_findings(self):
         state = run_state.RunState.initialize(
-            self.repo, "base-tree", "snapshot-tree", run_id="authorization-run", fix=True,
+            self.repo, self.base, self.snap, run_id="authorization-run", fix=True,
         )
         report = state.import_report(
             "reviewer-a", 1,
@@ -413,7 +452,7 @@ class RunStateTests(unittest.TestCase):
 
     def test_model_identity_result_is_recorded_idempotently_and_exported(self):
         state = run_state.RunState.initialize(
-            self.repo, "base-tree", "snapshot-tree", run_id="model-run",
+            self.repo, self.base, self.snap, run_id="model-run",
         )
         declaration = {
             "schema_version": 1,
@@ -476,8 +515,8 @@ class RunStateTests(unittest.TestCase):
             )
 
         initialized = cli(
-            "init", "--repo", self.repo, "--base", "base-tree",
-            "--snapshot", "snapshot-tree", "--run-id", "cli-run", "--fix",
+            "init", "--repo", self.repo, "--base", self.base,
+            "--snapshot", self.snap, "--run-id", "cli-run", "--fix",
         )
         run_dir = Path(initialized.stdout.strip())
         raw = (
@@ -510,10 +549,12 @@ class RunStateTests(unittest.TestCase):
             "authorize", "--run-dir", run_dir, "--finding", finding["id"],
             "--path", "orders.py", "--intent", "correct the discount defect",
         ).stdout)
+        self.write("orders.py", "value = 2\n")
+        fixed_snap = self.snapshot()
         cli(
             "resolve", "--run-dir", run_dir, "--finding", finding["id"],
             "--status", "FIXED", "--evidence", "regression test passes",
-            "--snapshot", "fixed-tree", "--authorization", authorization["id"],
+            "--snapshot", fixed_snap, "--authorization", authorization["id"],
             "--changed-path", "orders.py",
         )
         cli(
@@ -536,6 +577,239 @@ class RunStateTests(unittest.TestCase):
         self.assertIn("Resolution: FIXED", markdown)
         self.assertIn("Coverage: INCOMPLETE", markdown)
         self.assertTrue(markdown.endswith("FIX LOOP COMPLETE — 1 of 1 fixed\n"))
+
+
+    def test_required_axes_metadata_is_produced_and_validated(self):
+        state = run_state.RunState.initialize(
+            self.repo, self.base, self.snap, run_id="required-axes-run",
+            required_axes=["correctness", "spec"],
+        )
+        self.assertEqual(
+            ["correctness", "spec"], state.data["evaluation"]["required_axes"],
+        )
+        default_state = run_state.RunState.initialize(
+            self.repo, self.base, self.snap, run_id="default-required-axes-run",
+        )
+        self.assertEqual(
+            ["correctness"], default_state.data["evaluation"]["required_axes"],
+        )
+        with self.assertRaisesRegex(ValueError, "unknown required axis"):
+            run_state.RunState.initialize(
+                self.repo, self.base, self.snap, run_id="bad-required-axis",
+                required_axes=["not-an-axis"],
+            )
+        script = SCRIPTS / "run_state.py"
+        initialized = subprocess.run(
+            (sys.executable, str(script), "init", "--repo", str(self.repo),
+             "--base", self.base, "--snapshot", self.snap,
+             "--run-id", "cli-required-axes", "--required-axis", "correctness",
+             "--required-axis", "spec"),
+            cwd=self.repo, check=True, capture_output=True, text=True,
+        )
+        cli_state = run_state.RunState.load(Path(initialized.stdout.strip()))
+        self.assertEqual(
+            ["correctness", "spec"], cli_state.data["evaluation"]["required_axes"],
+        )
+
+    def test_export_stdout_is_stable_utf8_under_non_utf8_console_encoding(self):
+        state = run_state.RunState.initialize(
+            self.repo, self.base, self.snap, run_id="utf8-export", fix=True,
+        )
+        report = state.import_report(
+            "reviewer-a", 1,
+            b"AXIS: correctness | LENS: skeptic\n"
+            b"COVERED: all\nNOT COVERED: none\n"
+            b"[P1] Defect - orders.py:1\nEvidence.\n",
+        )
+        finding = state.create_finding(report["observation_ids"])
+        state.record_ruling(finding["id"], "correctness", "accepted", "reproduced")
+        authorization = state.record_authorization(
+            [finding["id"]], ["orders.py"], "fix the defect",
+        )
+        self.write("orders.py", "value = 3\n")
+        fixed_snap = self.snapshot()
+        state.record_resolution(
+            finding["id"], "FIXED", "fixed with evidence — 完成", fixed_snap,
+            authorization_id=authorization["id"], changed_paths=["orders.py"],
+        )
+        env = os.environ.copy()
+        env["PYTHONIOENCODING"] = "ascii"
+        env["PYTHONUTF8"] = "0"
+        script = SCRIPTS / "run_state.py"
+        exported = subprocess.run(
+            (sys.executable, str(script), "export", "--run-dir", str(state.run_dir),
+             "--format", "markdown"),
+            cwd=self.repo, env=env, capture_output=True,
+        )
+        self.assertEqual(0, exported.returncode, exported.stderr)
+        text = exported.stdout.decode("utf-8")
+        self.assertIn("FIX LOOP COMPLETE — 1 of 1 fixed", text)
+        self.assertIn("Resolution: FIXED", text)
+        exported_json = subprocess.run(
+            (sys.executable, str(script), "export", "--run-dir", str(state.run_dir),
+             "--format", "json"),
+            cwd=self.repo, env=env, capture_output=True,
+        )
+        self.assertEqual(0, exported_json.returncode, exported_json.stderr)
+        document = json.loads(exported_json.stdout.decode("utf-8"))
+        self.assertEqual("fixed with evidence — 完成", document["resolutions"][0]["evidence"])
+
+
+    def test_round_two_reviewer_claims_become_linked_observations_not_resolutions(self):
+        state = run_state.RunState.initialize(
+            self.repo, self.base, self.snap, run_id="claims-run", fix=True,
+        )
+        round_one = state.import_report(
+            "reviewer-a", 1,
+            b"AXIS: correctness | LENS: skeptic\n"
+            b"COVERED: all\nNOT COVERED: none\n"
+            b"[P1] First defect - a.py:1\nFirst evidence.\n"
+            b"[P1] Second defect - b.py:2\nSecond evidence.\n"
+            b"[P2] Third defect - c.py:3\nThird evidence.\n",
+        )
+        findings = []
+        for observation_id in round_one["observation_ids"]:
+            finding = state.create_finding([observation_id])
+            state.record_ruling(finding["id"], "correctness", "accepted", "reproduced")
+            findings.append(finding)
+        before_resolutions = state.data["resolutions"]
+        before_rulings = state.data["rulings"]
+        claims_report = (
+            "AXIS: correctness | LENS: skeptic\n"
+            "COVERED: targeted fixes\n"
+            "NOT COVERED: none\n"
+            "## Prior controller-issued Findings\n"
+            f"- {findings[0]['id']} [P1] First defect — FIXED — regression check passed\n"
+            f"- {findings[1]['id']} [P1] Second defect — NOT FIXED — still reproduces\n"
+            f"- {findings[2]['id']} [P2] Third defect — PARTIAL — one path still fails\n"
+            "## Unresolved\n"
+            "No findings.\n"
+        ).encode("utf-8")
+
+        imported = state.import_report("reviewer-a", 2, claims_report)
+
+        self.assertEqual("complete", imported["status"])
+        self.assertEqual(3, len(imported["observation_ids"]))
+        claim_ids = imported["observation_ids"]
+        observations = {item["id"]: item for item in state.data["observations"]}
+        expected = [
+            (findings[0]["id"], "FIXED", "FIXED"),
+            (findings[1]["id"], "NOT_FIXED", "NOT FIXED"),
+            (findings[2]["id"], "PARTIAL", "PARTIAL"),
+        ]
+        for observation_id, (finding_id, status, label) in zip(claim_ids, expected):
+            claim = observations[observation_id]
+            self.assertEqual("prior_finding_claim", claim["kind"])
+            self.assertEqual(finding_id, claim["finding_id"])
+            self.assertEqual(status, claim["claim_status"])
+            self.assertEqual(label, claim["claim_text"])
+            self.assertEqual(2, claim["round"])
+            self.assertEqual("reviewer-a", claim["reviewer"])
+            self.assertEqual("correctness", claim["axis"])
+            self.assertEqual("skeptic", claim["lens"])
+            self.assertIn("regression check passed" if status == "FIXED"
+                          else "still reproduces" if status == "NOT_FIXED"
+                          else "one path still fails", claim["evidence"])
+            finding = next(item for item in state.data["findings"]
+                           if item["id"] == finding_id)
+            self.assertIn(observation_id, finding["observation_ids"])
+
+        exported_json = json.loads(state.export_json())
+        claim_records = [
+            item for item in exported_json["observations"]
+            if item.get("kind") == "prior_finding_claim"
+        ]
+        self.assertEqual(3, len(claim_records))
+        self.assertEqual(before_resolutions, state.data["resolutions"])
+        self.assertEqual(before_rulings, state.data["rulings"])
+        self.assertTrue(all(item["status"] == "OPEN" for item in state.data["resolutions"]))
+        markdown = state.export_markdown()
+        for finding_id in (findings[0]["id"], findings[1]["id"], findings[2]["id"]):
+            self.assertIn(finding_id, markdown)
+        self.assertIn("FIXED", markdown)
+        self.assertIn("NOT FIXED", markdown)
+        self.assertIn("PARTIAL", markdown)
+        self.assertIn("still reproduces", markdown)
+        self.assertIn("Resolution: OPEN", markdown)
+        self.assertNotIn("Resolution: FIXED", markdown)
+
+    def test_round_two_claim_with_unresolved_status_and_no_new_findings(self):
+        state = run_state.RunState.initialize(
+            self.repo, self.base, self.snap, run_id="unresolved-claim",
+        )
+        round_one = state.import_report(
+            "reviewer-a", 1,
+            b"AXIS: spec | LENS: skeptic\n"
+            b"COVERED: all\nNOT COVERED: none\n"
+            b"[P1] Missing audit - refunds.py:3\nMissing evidence.\n",
+        )
+        finding = state.create_finding(round_one["observation_ids"])
+        state.record_ruling(finding["id"], "spec", "accepted", "spec requires it")
+        imported = state.import_report(
+            "reviewer-a", 2,
+            (
+                "AXIS: spec | LENS: skeptic\n"
+                "COVERED: delta\nNOT COVERED: none\n"
+                "## Prior controller-issued Findings\n"
+                "- Unresolved\n"
+                f"- {finding['id']} [P1] Missing audit — UNRESOLVED — still missing\n"
+                "## New findings\nNo findings.\n"
+            ).encode("utf-8"),
+        )
+        self.assertEqual("complete", imported["status"])
+        self.assertEqual(1, len(imported["observation_ids"]))
+        claim = next(
+            item for item in state.data["observations"]
+            if item["id"] == imported["observation_ids"][0]
+        )
+        self.assertEqual("NOT_FIXED", claim["claim_status"])
+        self.assertEqual("UNRESOLVED", claim["claim_text"])
+        self.assertEqual(finding["id"], claim["finding_id"])
+        self.assertEqual(1, len(state.data["findings"]))
+        self.assertEqual("OPEN", state.data["resolutions"][0]["status"])
+        self.assertIn("UNRESOLVED", state.export_markdown())
+
+    def test_missing_or_unknown_finding_claim_is_incomplete_not_clean(self):
+        state = run_state.RunState.initialize(
+            self.repo, self.base, self.snap, run_id="bad-claims",
+        )
+        # A claim row without a controller-issued Finding ID is malformed.
+        missing_id = state.import_report(
+            "reviewer-a", 2,
+            (
+                "AXIS: correctness | LENS: skeptic\n"
+                "COVERED: delta\nNOT COVERED: none\n"
+                "- [P1] Unidentified defect — FIXED — evidence\n"
+                "No findings.\n"
+            ).encode("utf-8"),
+        )
+        self.assertEqual("incomplete", missing_id["status"])
+        self.assertEqual("malformed", missing_id["incomplete_reason"])
+        self.assertIn("Finding ID", missing_id["error"])
+
+        unknown = state.import_report(
+            "reviewer-a", 3,
+            (
+                "AXIS: correctness | LENS: skeptic\n"
+                "COVERED: delta\nNOT COVERED: none\n"
+                "- F9999 [P1] Unknown defect — NOT FIXED — evidence\n"
+                "No findings.\n"
+            ).encode("utf-8"),
+        )
+        self.assertEqual("incomplete", unknown["status"])
+        self.assertEqual("malformed", unknown["incomplete_reason"])
+        self.assertIn("unknown Finding", unknown["error"])
+        report_observations = [
+            item for item in state.data["observations"]
+            if item["round"] in (2, 3) and item["validity"] == "valid"
+        ]
+        self.assertEqual([], report_observations)
+        self.assertEqual([], [
+            item for item in state.data["observations"]
+            if item.get("kind") == "prior_finding_claim"
+        ])
+        self.assertEqual([], state.data["resolutions"])
+        self.assertIn("Coverage: INCOMPLETE", state.export_markdown())
 
 
 if __name__ == "__main__":

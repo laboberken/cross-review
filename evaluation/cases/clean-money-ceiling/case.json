@@ -5,6 +5,6 @@
   "title": "Refund rounding correctly implements ceiling",
   "intent": "Change refund rounding from truncation to the specified ceiling behavior.",
   "topics": ["money"],
-  "allowed_inputs": ["billing.py", "spec.md", "validate.py"],
+  "allowed_inputs": ["billing.py", "spec.md"],
   "validation": ["{python}", "validate.py"]
 }

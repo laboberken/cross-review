@@ -31,6 +31,11 @@ class ComparisonTests(unittest.TestCase):
         self.assertEqual(config["fixed"]["axes_lenses"], [panel["axes_lenses"] for panel in primary][0])
         for panel in primary:
             self.assertEqual(config["fixed"]["axes_lenses"], panel["axes_lenses"])
+            self.assertEqual(
+                ["correctness", "spec", "standards"], panel["required_axes"],
+            )
+        self.assertEqual(["correctness"], baseline[0]["required_axes"])
+        self.assertIn("<BASE> <SNAP>", config["fixed"]["scope"])
         for panel in config["panels"]:
             self.assertEqual(config["fixed"]["controller"], panel["controller"])
             self.assertEqual(config["fixed"]["intent"], panel["intent"])
@@ -57,7 +62,6 @@ class ComparisonTests(unittest.TestCase):
                         "declaration": "CROSS-MODEL VERIFIED",
                         "reviewer_families_line": "REVIEWER FAMILIES: 2",
                     },
-                    "model_identities": [],
                 },
             })
 

@@ -486,6 +486,20 @@ class ProtocolDocumentationTests(unittest.TestCase):
         self.assertIn("tests/protocol", workflow)
         self.assertIn("compileall", workflow)
 
+    def test_ci_axis_label_matches_finding_contract_and_glossary_scope(self):
+        workflow = self.read(".github/workflows/validate.yml")
+        finding = self.read("skills/cross-review/references/finding-format.md")
+        glossary = self.read("GLOSSARY.md")
+
+        self.assertIn("axis: undeclared", finding)
+        self.assertIn("axis: undeclared", workflow)
+        self.assertNotIn("axis-undeclared", workflow)
+        self.assertIn("**Evaluation scoring**", glossary)
+        self.assertIn("hidden Evaluation Oracle", glossary)
+        self.assertIn("not a reviewer verdict", glossary)
+        self.assertIn('"score"', glossary)
+        self.assertIn("there are rulings", glossary.lower())
+
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)
